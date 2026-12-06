@@ -8,6 +8,7 @@ data:
   SELF_HOSTED: "true"
   ONBOARDING_STATE: "closed"
   ALLOWED_HOSTS: "sure.vendehub.com.br"
+  MCP_USER_EMAIL: "sebastian.rs.ba@gmail.com"
   RAILS_ASSUME_SSL: "true"
   RAILS_FORCE_SSL: "false"
   APP_DOMAIN: "sure.vendehub.com.br"
