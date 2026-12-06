@@ -6,7 +6,8 @@ metadata:
 data:
   RAILS_ENV: "production"
   SELF_HOSTED: "true"
-  ONBOARDING_STATE: "open"
+  ONBOARDING_STATE: "closed"
+  ALLOWED_HOSTS: "sure.vendehub.com.br"
   RAILS_ASSUME_SSL: "true"
   RAILS_FORCE_SSL: "false"
   APP_DOMAIN: "sure.vendehub.com.br"
