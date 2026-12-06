@@ -6,7 +6,7 @@ metadata:
 data:
   RAILS_ENV: "production"
   SELF_HOSTED: "true"
-  ONBOARDING_STATE: "open"
+  ONBOARDING_STATE: "closed"
   RAILS_ASSUME_SSL: "true"
   RAILS_FORCE_SSL: "false"
   DB_HOST: "postgres.messaging-dev.svc.cluster.local"
