@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sure-config
+  namespace: sure
+data:
+  RAILS_ENV: "production"
+  SELF_HOSTED: "true"
+  ONBOARDING_STATE: "open"
+  RAILS_ASSUME_SSL: "true"
+  RAILS_FORCE_SSL: "false"
+  APP_DOMAIN: "sure.vendehub.com.br"
+  DB_HOST: "postgres.messaging-dev.svc.cluster.local"
+  DB_PORT: "5432"
+  POSTGRES_USER: "sure_user"
+  POSTGRES_DB: "sure_production"
+  REDIS_URL: "redis://redis-chatwoot.messaging-dev.svc.cluster.local:6379/2"
+  RAILS_MAX_THREADS: "3"
+  WEB_CONCURRENCY: "0"
