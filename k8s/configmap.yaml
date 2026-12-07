@@ -6,7 +6,7 @@ metadata:
 data:
   RAILS_ENV: "production"
   SELF_HOSTED: "true"
-  ONBOARDING_STATE: "closed"
+  ONBOARDING_STATE: "invite_only"
   ALLOWED_HOSTS: "sure.vendehub.com.br"
   MCP_USER_EMAIL: "sebastian.rs.ba@gmail.com"
   RAILS_ASSUME_SSL: "true"
