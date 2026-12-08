@@ -12,6 +12,57 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
   # Bills has always linked out to transactions. Until now nothing linked back,
   # so a transaction that settled a bill was a dead end. The link-back is part
   # of the preview-gated bills surface, so the viewer needs the flag.
+  test "a Pluggy card payment waiting for its debit is marked in the list and the drawer" do
+    entry = pluggy_card_payment(date: Date.current - 1)
+
+    get transactions_url
+    assert_response :success
+    assert_select "##{dom_id(entry.transaction, :card_payment_status)}", text: /#{I18n.t("transactions.card_payment_status.awaiting_debit")}/
+
+    get transaction_url(entry), headers: { "Turbo-Frame" => "drawer" }
+    assert_response :success
+    assert_includes response.body, I18n.t("transactions.card_payment_status.awaiting_debit_title")
+  end
+
+  test "past the wait a Pluggy card payment links to the manual match" do
+    entry = pluggy_card_payment(date: Date.current - PluggyAccount::CardPayment::AWAITING_DEBIT_DAYS - 1)
+
+    get transactions_url
+    assert_response :success
+    assert_select "##{dom_id(entry.transaction, :card_payment_status)} a[href=?]", new_transaction_transfer_match_path(entry)
+
+    get transaction_url(entry), headers: { "Turbo-Frame" => "drawer" }
+    assert_response :success
+    assert_select "a[href=?]", new_transaction_transfer_match_path(entry), text: /#{I18n.t("transactions.card_payment_status.match_by_hand")}/
+  end
+
+  test "someone who cannot write to the card sees an unmatched payment without the match link" do
+    entry = pluggy_card_payment(date: Date.current - PluggyAccount::CardPayment::AWAITING_DEBIT_DAYS - 1)
+    sign_in users(:family_member)
+
+    get transactions_url
+    assert_response :success
+    assert_select "##{dom_id(entry.transaction, :card_payment_status)}", text: /#{I18n.t("transactions.card_payment_status.unmatched")}/
+    assert_select "##{dom_id(entry.transaction, :card_payment_status)} a", count: 0
+
+    get transaction_url(entry), headers: { "Turbo-Frame" => "drawer" }
+    assert_response :success
+    assert_includes response.body, I18n.t("transactions.card_payment_status.unmatched_title")
+    assert_select "a[href=?]", new_transaction_transfer_match_path(entry), count: 0
+  end
+
+  test "categorizing an unmatched card payment clears its notice in the drawer" do
+    entry = pluggy_card_payment(date: Date.current - PluggyAccount::CardPayment::AWAITING_DEBIT_DAYS - 1)
+
+    patch transaction_url(entry), params: {
+      entry: { entryable_type: "Transaction", entryable_attributes: { id: entry.entryable_id, category_id: categories(:income).id } }
+    }, as: :turbo_stream
+
+    assert_turbo_stream action: "replace", target: dom_id(entry, :card_payment_notice) do
+      assert_select "*", text: /#{I18n.t("transactions.card_payment_status.unmatched_title")}/, count: 0
+    end
+  end
+
   test "index lazy loads filters with selected merchants in the frame URL" do
     get transactions_url(q: { merchants: [ "Amazon" ] })
 
@@ -1303,6 +1354,7 @@ end
     totals = OpenStruct.new(
       count: 1,
       excluded_scheduled_count: 0,
+      transfer_count: 0,
       expense_money: Money.new(10000, "USD"),
       income_money: Money.new(0, "USD"),
       transfer_inflow_money: Money.new(0, "USD"),
@@ -1328,6 +1380,7 @@ end
     totals = OpenStruct.new(
       count: 1,
       excluded_scheduled_count: 0,
+      transfer_count: 0,
       expense_money: Money.new(10000, "USD"),
       income_money: Money.new(0, "USD"),
       transfer_inflow_money: Money.new(0, "USD"),
@@ -1352,6 +1405,7 @@ end
     totals = OpenStruct.new(
       count: 2,
       excluded_scheduled_count: 0,
+      transfer_count: 2,
       expense_money: Money.new(0, "USD"),
       income_money: Money.new(0, "USD"),
       transfer_inflow_money: Money.new(5000, "USD"),
@@ -1365,6 +1419,50 @@ end
     assert_response :success
     assert_select "#total-income", text: totals.transfer_inflow_money.format
     assert_select "#total-expense", text: totals.transfer_outflow_money.format
+  end
+
+  test "keeps inflow/outflow labels when every matching transfer is excluded" do
+    family = families(:empty)
+    sign_in users(:empty)
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, amount: -100, kind: "funds_movement", excluded: true)
+
+    get transactions_url(q: { types: [ "transfer" ] })
+
+    assert_response :success
+    assert_select "#total-transactions", text: "1"
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.inflow")
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.outflow")
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.income"), count: 0
+    assert_select "#total-income", text: Money.new(0, "USD").format
+  end
+
+  test "keeps income/expenses labels when the only non-transfer entry is excluded" do
+    family = families(:empty)
+    sign_in users(:empty)
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, amount: 80, kind: "standard", excluded: true)
+    create_transaction(account: account, amount: -100, kind: "funds_movement")
+
+    get transactions_url
+
+    assert_response :success
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.income")
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.expenses")
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.inflow"), count: 0
+  end
+
+  test "keeps income/expenses labels when the search matches nothing" do
+    family = families(:empty)
+    sign_in users(:empty)
+    family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+
+    get transactions_url(q: { types: [ "transfer" ] })
+
+    assert_response :success
+    assert_select "#total-transactions", text: "0"
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.income")
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.inflow"), count: 0
   end
 
   test "mark_as_recurring creates a manual recurring transaction" do
@@ -2959,5 +3057,10 @@ end
       end
 
       queries
+    end
+
+    def pluggy_card_payment(date:)
+      Entry.create!(account: accounts(:credit_card), name: "Pagamento recebido", date: date, currency: "USD", amount: -500,
+                    entryable: Transaction.new(extra: { "pluggy" => { "id" => SecureRandom.uuid, "category" => "Credit card payment" } }))
     end
 end
