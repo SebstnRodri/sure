@@ -13,7 +13,5 @@ resources:
 
 images:
   - name: ghcr.io/we-promise/sure
-    newTag: stable
-    # Para alternar para sua imagem customizada do fork (branch custom):
-    # newName: ghcr.io/sebstnrodri/sure
-    # newTag: custom
+    newName: ghcr.io/sebstnrodri/sure
+    newTag: custom
