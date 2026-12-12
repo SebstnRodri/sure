@@ -70,6 +70,64 @@ pt-BR:
         no_cycle_description: Defina o dia em que a fatura fecha e o dia de vencimento do pagamento, e esta aba mostrará o valor da última fatura e o que está se acumulando para a próxima. Um cartão vinculado geralmente preenche esses dados para você.
         no_cycle_title: Nenhum ciclo de fatura definido
         unknown: Desconhecido
+        installments_committed_title: Parcelamentos ativos
+        installments_committed_summary: "%{count} compra(s) parcelada(s) somando %{amount} a vencer"
+        view_installments: Ver parcelamentos
+      installments:
+        total_committed: Total parcelado a vencer
+        active_plans_count:
+          zero: Nenhum parcelamento ativo
+          one: 1 parcelamento ativo
+          other: "%{count} parcelamentos ativos"
+        current_month_commitment: Comprometido no mês atual
+        limit_after_installments: Limite livre real
+        available_limit_label: "Limite disponível: %{amount}"
+        future_statements_title: Projeção de faturas futuras (parcelas)
+        next_12_months: Próximos 12 meses
+        installments_count:
+          one: 1 parcela
+          other: "%{count} parcelas"
+        no_future_commitments: Nenhuma parcela futura comprometida nos próximos 12 meses.
+        new_installment_title: Adicionar compra parcelada
+        form:
+          name: Descrição da compra
+          name_placeholder: Ex. Mercado Livre, Notebook
+          installment_amount: Valor da parcela
+          current_installment: Parcela atual
+          total_installments: Total de parcelas
+          first_bill_date: Data da parcela atual
+          category: Categoria
+          category_blank: Sem categoria
+          notes: Observações
+          notes_placeholder: Opcional
+          submit: Salvar parcelamento
+        active_installments_title: Parcelamentos ativos
+        plan_detail: "Faltam %{remaining_count}x (%{remaining_total}) · última em %{last_date}"
+        month_short: mês
+        actions:
+          advance: Avançar +1
+          complete: Quitar
+          delete: Excluir
+          confirm_delete: Excluir este parcelamento?
+        empty_title: Nenhum parcelamento cadastrado
+        empty_description: Adicione suas compras parceladas aqui ou sincronize via Pluggy para projetar as próximas faturas automaticamente.
+        history_title: "Histórico (%{count})"
+        statuses:
+          active: Ativo
+          completed: Quitado
+          cancelled: Cancelado
+    installments:
+      create:
+        created: Parcelamento adicionado com sucesso.
+      update:
+        advanced: Parcela avançada para o próximo mês.
+        completed: Parcelamento marcado como quitado.
+        cancelled: Parcelamento cancelado.
+        updated: Parcelamento atualizado.
+      destroy:
+        deleted: Parcelamento excluído.
+      errors:
+        credit_card_only: Parcelamentos são suportados apenas em cartões de crédito.
     new:
       title: Inserir detalhes do cartão de crédito
     update:

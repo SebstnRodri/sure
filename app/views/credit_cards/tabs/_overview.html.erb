@@ -152,6 +152,25 @@
     </div>
   <% end %>
 
+  <% active_installments = account.credit_card_installments.active %>
+  <% if active_installments.exists? %>
+    <div class="mt-2 rounded-xl border border-primary bg-container p-4 flex items-center justify-between gap-4">
+      <div>
+        <p class="text-sm font-medium text-primary"><%= t(".installments_committed_title") %></p>
+        <p class="text-xs text-secondary">
+          <%= t(".installments_committed_summary",
+                count: active_installments.count,
+                amount: format_money(Money.new(active_installments.sum(&:remaining_amount), account.currency))) %>
+        </p>
+      </div>
+      <%= render DS::Link.new(
+        text: t(".view_installments"),
+        variant: "secondary",
+        href: account_path(account, tab: "installments")
+      ) %>
+    </div>
+  <% end %>
+
   <div class="flex justify-center py-8">
     <%= render DS::Link.new(
       text: t(".edit_card_details"),

@@ -808,7 +808,9 @@ Rails.application.routes.draw do
     end
   end
   resources :vehicles, only: %i[new create edit update]
-  resources :credit_cards, only: %i[new create edit update]
+  resources :credit_cards, only: %i[new create edit update] do
+    resources :installments, only: %i[create update destroy], controller: "credit_cards/installments"
+  end
   resources :loans, only: %i[new create edit update]
   resources :cryptos, only: %i[new create edit update]
   resources :other_assets, only: %i[new create edit update]

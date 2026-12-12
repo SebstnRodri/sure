@@ -1,0 +1,217 @@
+<%# locals: (account:, as_of: Date.current) %>
+
+<% active_plans = account.credit_card_installments.active.includes(:category).ordered %>
+<% completed_plans = account.credit_card_installments.where(status: %w[completed cancelled]).ordered.limit(10) %>
+<% forecast = CreditCardInstallment.future_statement_totals(account, months: 12, as_of: as_of) %>
+<% total_committed = active_plans.sum(&:remaining_amount) %>
+<% next_month_total = forecast.values.first&.fetch(:total, 0) || 0 %>
+<% writable = account.writable_by?(Current.user) %>
+
+<div class="@container space-y-4">
+  <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 @3xl:grid-cols-3">
+    <%= summary_card title: t(".total_committed") do %>
+      <%= format_money(Money.new(total_committed, account.currency)) %>
+      <span class="mt-2 block text-sm text-secondary">
+        <%= t(".active_plans_count", count: active_plans.size) %>
+      </span>
+    <% end %>
+
+    <%= summary_card title: t(".current_month_commitment") do %>
+      <%= format_money(Money.new(next_month_total, account.currency)) %>
+      <span class="mt-2 block text-sm text-secondary">
+        <%= l(as_of.beginning_of_month, format: "%B/%Y") %>
+      </span>
+    <% end %>
+
+    <% if account.credit_card.available_credit.present? %>
+      <% effective_limit = account.credit_card.available_credit - total_committed %>
+      <%= summary_card title: t(".limit_after_installments") do %>
+        <span class="<%= effective_limit.negative? ? "text-destructive" : "" %>">
+          <%= format_money(Money.new(effective_limit, account.currency)) %>
+        </span>
+        <span class="mt-2 block text-sm text-secondary">
+          <%= t(".available_limit_label", amount: format_money(account.credit_card.available_credit_money)) %>
+        </span>
+      <% end %>
+    <% end %>
+  </div>
+
+  <div class="rounded-xl border border-primary bg-container p-4 space-y-3">
+    <div class="flex items-center justify-between gap-2">
+      <h3 class="text-sm font-medium text-primary"><%= t(".future_statements_title") %></h3>
+      <span class="text-xs text-secondary"><%= t(".next_12_months") %></span>
+    </div>
+
+    <% non_zero_months = forecast.select { |_m, data| data[:total].positive? } %>
+    <% if non_zero_months.any? %>
+      <% max_month_total = non_zero_months.values.map { |d| d[:total] }.max %>
+      <div class="space-y-2">
+        <% forecast.each do |month_date, data| %>
+          <% next if data[:total].zero? %>
+          <% pct = max_month_total.positive? ? ((data[:total] / max_month_total) * 100).round : 0 %>
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-medium text-primary capitalize">
+                <%= l(month_date, format: "%b/%Y") %>
+                <span class="text-secondary font-normal">(<%= t(".installments_count", count: data[:count]) %>)</span>
+              </span>
+              <span class="font-medium text-primary privacy-sensitive">
+                <%= format_money(Money.new(data[:total], account.currency)) %>
+              </span>
+            </div>
+            <div class="h-1.5 w-full rounded-full bg-surface-inset overflow-hidden">
+              <div class="h-full rounded-full bg-primary" style="width: <%= pct %>%"></div>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    <% else %>
+      <p class="text-sm text-secondary"><%= t(".no_future_commitments") %></p>
+    <% end %>
+  </div>
+
+  <% if writable %>
+    <%= render DS::Disclosure.new(variant: :card, open: active_plans.empty?) do |disclosure| %>
+      <% disclosure.with_summary_content do %>
+        <span class="text-sm font-medium text-primary"><%= t(".new_installment_title") %></span>
+      <% end %>
+
+      <%= styled_form_with model: CreditCardInstallment.new(
+            account: account,
+            current_installment: 1,
+            total_installments: 2,
+            first_bill_date: Date.current
+          ),
+          url: credit_card_installments_path(account),
+          method: :post,
+          class: "space-y-3 pt-2" do |f| %>
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <%= f.text_field :name,
+                label: t(".form.name"),
+                placeholder: t(".form.name_placeholder"),
+                required: true %>
+          <%= f.money_field :installment_amount,
+                label: t(".form.installment_amount"),
+                currency_value_override: account.currency,
+                disable_currency: true,
+                placeholder: "100.00",
+                required: true %>
+        </div>
+
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <%= f.number_field :current_installment,
+                label: t(".form.current_installment"),
+                min: 1,
+                required: true %>
+          <%= f.number_field :total_installments,
+                label: t(".form.total_installments"),
+                min: 2,
+                max: 120,
+                required: true %>
+          <%= f.date_field :first_bill_date,
+                label: t(".form.first_bill_date"),
+                required: true %>
+        </div>
+
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <%= f.select :category_id,
+                Current.family.categories.alphabetically.map { |c| [ c.name, c.id ] },
+                { label: t(".form.category"), include_blank: t(".form.category_blank") } %>
+          <%= f.text_field :notes,
+                label: t(".form.notes"),
+                placeholder: t(".form.notes_placeholder") %>
+        </div>
+
+        <div class="flex justify-end">
+          <%= render DS::Button.new(text: t(".form.submit"), type: "submit", variant: "primary") %>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+
+  <div class="rounded-xl border border-primary bg-container p-4 space-y-3">
+    <h3 class="text-sm font-medium text-primary"><%= t(".active_installments_title") %></h3>
+
+    <% if active_plans.any? %>
+      <div class="divide-y divide-secondary">
+        <% active_plans.each do |plan| %>
+          <div class="py-3 first:pt-0 last:pb-0 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div class="space-y-0.5 min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-sm font-medium text-primary truncate"><%= plan.name %></span>
+                <%= render DS::Badge.new(text: "#{plan.current_installment}/#{plan.total_installments}", variant: :default) %>
+                <% if plan.external_reference.present? %>
+                  <%= render DS::Badge.new(text: "Pluggy", variant: :info) %>
+                <% end %>
+                <% if plan.category.present? %>
+                  <span class="text-xs text-secondary"><%= plan.category.name %></span>
+                <% end %>
+              </div>
+              <p class="text-xs text-secondary">
+                <%= t(".plan_detail",
+                      remaining_count: plan.remaining_installments,
+                      remaining_total: format_money(plan.remaining_amount_money),
+                      last_date: l(plan.last_bill_date, format: "%b/%Y")) %>
+              </p>
+              <% if plan.notes.present? %>
+                <p class="text-xs text-secondary"><%= plan.notes %></p>
+              <% end %>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-sm font-medium text-primary privacy-sensitive">
+                <%= format_money(plan.installment_amount_money) %><span class="text-xs text-secondary font-normal">/<%= t(".month_short") %></span>
+              </span>
+
+              <% if writable %>
+                <%= button_to t(".actions.advance"),
+                      credit_card_installment_path(account, plan, action_type: "advance"),
+                      method: :patch,
+                      class: "rounded-md border border-primary px-2 py-1 text-xs font-medium text-primary hover:bg-surface-hover cursor-pointer" %>
+                <%= button_to t(".actions.complete"),
+                      credit_card_installment_path(account, plan, action_type: "complete"),
+                      method: :patch,
+                      class: "rounded-md border border-primary px-2 py-1 text-xs text-secondary hover:text-primary cursor-pointer" %>
+                <%= button_to t(".actions.delete"),
+                      credit_card_installment_path(account, plan),
+                      method: :delete,
+                      data: { turbo_confirm: t(".actions.confirm_delete") },
+                      class: "rounded-md border border-primary px-2 py-1 text-xs text-destructive hover:bg-destructive/10 cursor-pointer" %>
+              <% end %>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    <% else %>
+      <%= render DS::EmptyState.new(
+        icon: "layers",
+        title: t(".empty_title"),
+        description: t(".empty_description")
+      ) %>
+    <% end %>
+  </div>
+
+  <% if completed_plans.any? %>
+    <%= render DS::Disclosure.new(variant: :card, open: false) do |disclosure| %>
+      <% disclosure.with_summary_content do %>
+        <span class="text-sm font-medium text-secondary"><%= t(".history_title", count: completed_plans.size) %></span>
+      <% end %>
+      <div class="divide-y divide-secondary pt-2">
+        <% completed_plans.each do |plan| %>
+          <div class="py-2 flex items-center justify-between gap-2 text-xs">
+            <span class="text-secondary"><%= plan.name %> (<%= plan.total_installments %>x <%= format_money(plan.installment_amount_money) %>)</span>
+            <div class="flex items-center gap-2">
+              <%= render DS::Badge.new(text: t(".statuses.#{plan.status}"), variant: :default) %>
+              <% if writable %>
+                <%= button_to t(".actions.delete"),
+                      credit_card_installment_path(account, plan),
+                      method: :delete,
+                      class: "text-destructive hover:underline cursor-pointer" %>
+              <% end %>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
+</div>

@@ -89,6 +89,64 @@ en:
           you.
         no_cycle_title: No statement cycle set
         unknown: Unknown
+        installments_committed_title: Active installments
+        installments_committed_summary: "%{count} installment plan(s) totaling %{amount} remaining"
+        view_installments: View installments
+      installments:
+        total_committed: Total remaining installments
+        active_plans_count:
+          zero: No active plans
+          one: 1 active plan
+          other: "%{count} active plans"
+        current_month_commitment: Current month commitment
+        limit_after_installments: Effective available limit
+        available_limit_label: "Available limit: %{amount}"
+        future_statements_title: Future statements forecast (installments)
+        next_12_months: Next 12 months
+        installments_count:
+          one: 1 installment
+          other: "%{count} installments"
+        no_future_commitments: No future installment commitments over the next 12 months.
+        new_installment_title: Add installment plan
+        form:
+          name: Purchase description
+          name_placeholder: e.g. Laptop, Mercado Livre
+          installment_amount: Installment amount
+          current_installment: Current installment
+          total_installments: Total installments
+          first_bill_date: Current installment date
+          category: Category
+          category_blank: No category
+          notes: Notes
+          notes_placeholder: Optional
+          submit: Save installment plan
+        active_installments_title: Active installment plans
+        plan_detail: "%{remaining_count}x left (%{remaining_total}) · ends %{last_date}"
+        month_short: mo
+        actions:
+          advance: Advance +1
+          complete: Mark paid
+          delete: Delete
+          confirm_delete: Delete this installment plan?
+        empty_title: No installment plans yet
+        empty_description: Add installment purchases here or sync via Pluggy to project future credit card statements automatically.
+        history_title: "History (%{count})"
+        statuses:
+          active: Active
+          completed: Completed
+          cancelled: Cancelled
+    installments:
+      create:
+        created: Installment plan added.
+      update:
+        advanced: Installment advanced to the next month.
+        completed: Installment plan marked as completed.
+        cancelled: Installment plan cancelled.
+        updated: Installment plan updated.
+      destroy:
+        deleted: Installment plan removed.
+      errors:
+        credit_card_only: Installment plans are only supported on credit cards.
     new:
       title: Enter credit card details
     update:
