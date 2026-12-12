@@ -139,9 +139,9 @@
             <div class="space-y-0.5 min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
                 <span class="text-sm font-medium text-primary truncate"><%= plan.name %></span>
-                <%= render DS::Badge.new(text: "#{plan.current_installment}/#{plan.total_installments}", variant: :default) %>
+                <%= render DS::Pill.new(label: "#{plan.current_installment}/#{plan.total_installments}", tone: :gray, marker: false) %>
                 <% if plan.external_reference.present? %>
-                  <%= render DS::Badge.new(text: "Pluggy", variant: :info) %>
+                  <%= render DS::Pill.new(label: "Pluggy", tone: :indigo, marker: false) %>
                 <% end %>
                 <% if plan.category.present? %>
                   <span class="text-xs text-secondary"><%= plan.category.name %></span>
@@ -201,7 +201,7 @@
           <div class="py-2 flex items-center justify-between gap-2 text-xs">
             <span class="text-secondary"><%= plan.name %> (<%= plan.total_installments %>x <%= format_money(plan.installment_amount_money) %>)</span>
             <div class="flex items-center gap-2">
-              <%= render DS::Badge.new(text: t(".statuses.#{plan.status}"), variant: :default) %>
+              <%= render DS::Pill.new(label: t(".statuses.#{plan.status}"), tone: :gray, marker: false) %>
               <% if writable %>
                 <%= button_to t(".actions.delete"),
                       credit_card_installment_path(account, plan),
