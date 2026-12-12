@@ -117,7 +117,7 @@ class PluggyAccount::Transactions::Processor
       Rails.logger.debug "PluggyAccount::Transactions::Processor - Importing transaction: id=#{external_id} date=#{date}"
 
       # Use ProviderImportAdapter for proper deduplication via external_id + source
-      import_adapter.import_transaction(
+      entry = import_adapter.import_transaction(
         external_id: external_id,
         amount: amount,
         currency: currency,
@@ -129,6 +129,19 @@ class PluggyAccount::Transactions::Processor
         # sends (say, fx_from) is dropped instead of kept from an older sync.
         replace_extra_namespaces: [ "pluggy" ]
       )
+
+      if entry.present? && credit_card? && amount.positive?
+        CreditCardInstallment.upsert_from_pluggy!(
+          account: account,
+          entry: entry,
+          name: name,
+          amount: amount,
+          date: date,
+          pluggy_metadata: data[:creditCardMetadata]
+        )
+      end
+
+      entry
     end
 
     def parse_transaction_amount(data)
@@ -176,12 +189,17 @@ class PluggyAccount::Transactions::Processor
       merchant = data[:merchant]
       merchant = merchant[:name] if merchant.is_a?(Hash)
 
+      cc_meta = (data[:creditCardMetadata] || {}).with_indifferent_access
+
       {
         "pluggy" => {
           "id" => data[:id]&.to_s,
           "pending" => pending?(data),
           "merchant" => merchant,
-          "category" => data[:category]
+          "category" => data[:category],
+          "installment_number" => cc_meta[:installmentNumber],
+          "total_installments" => cc_meta[:totalInstallments],
+          "bill_post_date" => cc_meta[:billPostDate]
         }.compact
       }
     end

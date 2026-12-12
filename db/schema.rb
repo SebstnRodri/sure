@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_12_095500) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -577,6 +577,31 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.index ["family_id", "exchange_portfolio_id"], name: "index_coinstats_items_on_family_id_and_exchange_portfolio_id", unique: true, where: "(exchange_portfolio_id IS NOT NULL)"
     t.index ["family_id"], name: "index_coinstats_items_on_family_id"
     t.index ["status"], name: "index_coinstats_items_on_status"
+  end
+
+  create_table "credit_card_installments", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "account_id", null: false
+    t.uuid "category_id"
+    t.datetime "created_at", null: false
+    t.string "currency", default: "BRL", null: false
+    t.integer "current_installment", default: 1, null: false
+    t.string "external_reference"
+    t.date "first_bill_date", null: false
+    t.decimal "installment_amount", precision: 19, scale: 4, null: false
+    t.string "name", null: false
+    t.text "notes"
+    t.uuid "source_entry_id"
+    t.string "status", default: "active", null: false
+    t.integer "total_installments", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "external_reference"], name: "index_cc_installments_on_account_and_ext_ref", unique: true, where: "(external_reference IS NOT NULL)"
+    t.index ["account_id", "status"], name: "index_credit_card_installments_on_account_id_and_status"
+    t.index ["category_id"], name: "index_credit_card_installments_on_category_id"
+    t.index ["source_entry_id"], name: "index_credit_card_installments_on_source_entry_id"
+    t.check_constraint "current_installment >= 1 AND current_installment <= total_installments", name: "chk_cc_installments_current_range"
+    t.check_constraint "installment_amount > 0::numeric", name: "chk_cc_installments_amount_positive"
+    t.check_constraint "status::text = ANY (ARRAY['active'::character varying::text, 'completed'::character varying::text, 'cancelled'::character varying::text])", name: "chk_cc_installments_status"
+    t.check_constraint "total_installments >= 2", name: "chk_cc_installments_total_min"
   end
 
   create_table "credit_cards", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|

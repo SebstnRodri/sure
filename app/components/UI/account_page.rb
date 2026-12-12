@@ -66,7 +66,7 @@ class UI::AccountPage < ApplicationComponent
     when "Loan"
       account.loan.amortizable? ? [ :activity, :overview, :schedule, :extra_repayments ] : [ :activity, :overview ]
     when "CreditCard"
-      [ :activity, :overview ]
+      [ :activity, :overview, :installments ]
     when "Property", "Vehicle"
       [ :activity, :overview ]
     else
@@ -115,7 +115,7 @@ class UI::AccountPage < ApplicationComponent
     case tab
     when :activity
       activity_feed
-    when :overview
+    when :overview, :installments
       # Accountable is responsible for implementing the partial in the correct
       # folder. These tabs show date-sensitive figures and take the page's one
       # reference date, like the Schedule tab does.
