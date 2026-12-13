@@ -7,7 +7,8 @@ class CreditCardInstallment < ApplicationRecord
   include Monetizable
 
   STATUSES = %w[active completed cancelled].freeze
-  INSTALLMENT_PATTERN = /\b(\d{1,2})\s*\/\s*(\d{1,2})\b/
+  # Matches both spaced ("1/12") and glued Brazilian bank suffixes ("NaturaS05/05", "ACES02/02").
+  INSTALLMENT_PATTERN = /(\d{1,2})\s*\/\s*(\d{1,2})\b/
 
   belongs_to :account
   belongs_to :category, optional: true
@@ -134,21 +135,29 @@ class CreditCardInstallment < ApplicationRecord
 
     bill_date = info[:bill_post_date] || date.to_date
     clean_label = name.to_s.gsub(INSTALLMENT_PATTERN, "").squish.presence || name.to_s.strip
-    ext_ref = "pluggy:#{clean_label.downcase}:#{info[:total]}:#{amount.to_d.round(2)}"
+    # Round to whole currency unit so 1-cent first-installment rounding (e.g. 522.02 vs 522.01) still links to the same plan.
+    ext_ref = "pluggy:#{clean_label.downcase}:#{info[:total]}:#{amount.to_d.round(0).to_i}"
 
     plan = account.credit_card_installments.find_by(external_reference: ext_ref)
     if plan
       if info[:current] > plan.current_installment || (info[:current] == plan.current_installment && bill_date > plan.first_bill_date)
-        new_status = info[:current] >= plan.total_installments ? "completed" : "active"
+        remaining = [ plan.total_installments - info[:current] + 1, 0 ].max
+        computed_last = remaining.positive? ? bill_date.advance(months: remaining - 1) : bill_date
+        new_status = (info[:current] >= plan.total_installments || computed_last < Date.current.beginning_of_month) ? "completed" : "active"
         plan.update!(
           current_installment: info[:current],
           first_bill_date: bill_date,
+          installment_amount: amount.to_d,
           source_entry: entry,
           status: new_status
         )
       end
       return plan
     end
+
+    remaining = [ info[:total] - info[:current] + 1, 0 ].max
+    computed_last = remaining.positive? ? bill_date.advance(months: remaining - 1) : bill_date
+    initial_status = (info[:current] >= info[:total] || computed_last < Date.current.beginning_of_month) ? "completed" : "active"
 
     account.credit_card_installments.create!(
       name: clean_label[0..254],
@@ -157,7 +166,7 @@ class CreditCardInstallment < ApplicationRecord
       total_installments: info[:total],
       current_installment: info[:current],
       first_bill_date: bill_date,
-      status: info[:current] >= info[:total] ? "completed" : "active",
+      status: initial_status,
       external_reference: ext_ref,
       source_entry: entry
     )

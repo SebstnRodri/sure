@@ -99,4 +99,27 @@ class CreditCardInstallmentTest < ActiveSupport::TestCase
     assert_equal 2, plan2.current_installment
     assert_equal Date.new(2027, 1, 7), plan2.first_bill_date
   end
+
+  test "upsert_from_pluggy! groups glued Itau suffixes and 1-cent rounding differences" do
+    p1 = CreditCardInstallment.upsert_from_pluggy!(
+      account: @account,
+      entry: nil,
+      name: "NATURA PAY*NaturaS01/04",
+      amount: BigDecimal("522.02"),
+      date: Date.new(2026, 10, 9),
+      pluggy_metadata: { "installmentNumber" => 1, "totalInstallments" => 4, "billPostDate" => "2026-10-09" }
+    )
+    p2 = CreditCardInstallment.upsert_from_pluggy!(
+      account: @account,
+      entry: nil,
+      name: "NATURA PAY*NaturaS03/04",
+      amount: BigDecimal("522.01"),
+      date: Date.new(2026, 12, 6),
+      pluggy_metadata: { "installmentNumber" => 3, "totalInstallments" => 4, "billPostDate" => "2026-12-06" }
+    )
+
+    assert_equal p1.id, p2.id
+    assert_equal "NATURA PAY*NaturaS", p2.name
+    assert_equal 3, p2.current_installment
+  end
 end
