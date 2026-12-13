@@ -84,6 +84,10 @@ class PluggyAccount::Transactions::Processor
       @import_adapter ||= Account::ProviderImportAdapter.new(account)
     end
 
+    def category_matcher
+      @category_matcher ||= PluggyAccount::Transactions::CategoryMatcher.new(account.family.categories)
+    end
+
     def process_transaction(transaction_data)
       return nil unless account.present?
 
@@ -124,6 +128,7 @@ class PluggyAccount::Transactions::Processor
         date: date,
         name: name[0..254], # Limit to 255 chars
         source: "pluggy",
+        category_id: category_matcher.match(data[:category]),
         extra: extra,
         # The snapshot is all of Pluggy's metadata, so a field it no longer
         # sends (say, fx_from) is dropped instead of kept from an older sync.
