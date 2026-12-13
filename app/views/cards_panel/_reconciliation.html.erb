@@ -37,7 +37,7 @@
               <%= button_to t(".confirm_button"),
                     confirm_transfer_cards_panel_path(transfer_id: row.transfer.id, account_id: params[:account_id]),
                     method: :post,
-                    class: "rounded-lg bg-primary px-3.5 py-2 text-xs font-medium text-inverse hover:opacity-90 cursor-pointer" %>
+                    class: "rounded-lg bg-inverse px-3.5 py-2 text-xs font-medium text-inverse hover:bg-inverse-hover cursor-pointer" %>
             <% elsif row.transfer&.confirmed? %>
               <%= render DS::Pill.new(label: t(".confirmed_badge"), tone: :success, marker: false, size: :sm) %>
             <% end %>

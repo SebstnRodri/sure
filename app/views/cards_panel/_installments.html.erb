@@ -70,7 +70,7 @@
               </div>
               <div class="flex flex-wrap items-center gap-3">
                 <div class="h-1.5 w-32 rounded-full bg-surface-inset overflow-hidden">
-                  <div class="h-full rounded-full bg-primary" style="width: <%= pct %>%"></div>
+                  <div class="h-full rounded-full bg-inverse" style="width: <%= pct %>%"></div>
                 </div>
                 <span class="text-xs text-secondary">
                   <%= t(".remaining_detail", count: plan.remaining_installments, amount: format_money(plan.remaining_amount_money), date: l(plan.first_bill_date, format: :short)) %>
