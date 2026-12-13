@@ -8,7 +8,8 @@ Manifestos Kustomize enxutos para rodar o [Sure](https://github.com/we-promise/s
 kubectl apply -k k8s/
 ```
 
-Os secrets (`sure-secrets` e `ghcr-registry-key`) ficam apenas no cluster e nunca devem ser commitados neste repositório.
+- Copie `k8s/ingress.yaml.example` para `k8s/ingress.yaml` com seu domínio (o arquivo `k8s/ingress.yaml` fica fora do Git via `.gitignore`).
+- Os secrets (`sure-secrets` com `SECRET_KEY_BASE`, `ACTIVE_RECORD_ENCRYPTION_*`, `POSTGRES_PASSWORD`, `MCP_API_TOKEN`, `MCP_USER_EMAIL`, `APP_DOMAIN`, `ALLOWED_HOSTS` e `ghcr-registry-key`) ficam apenas no cluster e nunca devem ser commitados neste repositório.
 
 ## Fluxo de customização (fork `SebstnRodri/sure`)
 
@@ -44,4 +45,4 @@ git rebase main
 
 ## Pós-instalação (Segurança)
 
-Após acessar `https://sure.example.com` e criar sua primeira conta, feche o cadastro público alterando `ONBOARDING_STATE` para `"closed"` (ou `"invite_only"`) em `k8s/configmap.yaml` (e aplicando `kubectl apply -k k8s/`) ou diretamente na tela de **Self-Hosting** do Sure.
+Após acessar sua instância e criar sua primeira conta, feche o cadastro público alterando `ONBOARDING_STATE` para `"closed"` (ou `"invite_only"`) em `k8s/configmap.yaml` (e aplicando `kubectl apply -k k8s/`) ou diretamente na tela de **Self-Hosting** do Sure.
