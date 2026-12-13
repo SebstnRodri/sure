@@ -1,0 +1,102 @@
+<%# locals: (panel:) %>
+
+<% card = panel.selected_card %>
+<% bill = panel.selected_bill %>
+<% status_tones = { "paid" => :success, "closed" => :warning, "open" => :info, "future" => :neutral } %>
+
+<div class="space-y-4">
+  <div class="flex gap-2 overflow-x-auto pb-1">
+    <% panel.all_cards.each do |c| %>
+      <% active = c.id == card&.id %>
+      <%= link_to c.name,
+            cards_panel_path(tab: "bills", card_id: c.id, account_id: params[:account_id]),
+            class: class_names(
+              "whitespace-nowrap px-3.5 py-2 rounded-lg text-xs font-medium border transition",
+              active ? "bg-primary text-inverse border-primary" : "bg-container text-primary border-primary hover:bg-surface-inset"
+            ) %>
+    <% end %>
+  </div>
+
+  <% if card && bill %>
+    <%= render DS::Card.new(class: "space-y-4") do %>
+      <div class="flex gap-2 overflow-x-auto pb-1">
+        <% card.bills.each do |b| %>
+          <% selected = b.key == bill.key %>
+          <%= link_to cards_panel_path(tab: "bills", card_id: card.id, bill_key: b.key, account_id: params[:account_id]),
+                class: class_names(
+                  "shrink-0 rounded-xl px-4 py-2.5 border text-left transition min-w-32",
+                  selected ? "border-primary bg-surface-inset" : "border-primary bg-container hover:bg-surface-inset"
+                ) do %>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-medium text-primary capitalize"><%= b.label %></span>
+              <%= render DS::Pill.new(label: t("cards_panel.statuses.#{b.status}"), tone: status_tones[b.status], marker: false, size: :sm) %>
+            </div>
+            <div class="mt-1 text-sm font-medium text-primary tabular-nums privacy-sensitive">
+              <%= format_money(Money.new(b.total, card.account.currency)) %>
+            </div>
+          <% end %>
+        <% end %>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 border-t border-primary pt-4 lg:grid-cols-3">
+        <div class="lg:col-span-2 space-y-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-base font-medium text-primary capitalize"><%= t(".bill_heading", card: card.name, month: bill.label) %></h2>
+            <%= render DS::Pill.new(label: t("cards_panel.statuses.#{bill.status}"), tone: status_tones[bill.status], marker: false, size: :sm) %>
+            <span class="text-xs text-secondary"><%= t(".source_label", source: bill.source_label) %></span>
+          </div>
+          <div class="text-3xl font-medium text-primary tabular-nums privacy-sensitive">
+            <%= format_money(Money.new(bill.total, card.account.currency)) %>
+          </div>
+          <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-secondary">
+            <% if bill.close_date %>
+              <span><%= t(".closing_date", date: l(bill.close_date, format: :short)) %></span>
+            <% end %>
+            <span><%= t(".due_date", date: l(bill.due_date, format: :short)) %></span>
+            <% if bill.paid_via.present? %>
+              <span class="text-success"><%= t(".paid_via", via: bill.paid_via) %></span>
+            <% end %>
+          </div>
+        </div>
+
+        <div class="rounded-lg border border-primary bg-surface-inset p-3.5 space-y-2 text-xs">
+          <div class="font-medium text-secondary"><%= t(".composition_title") %></div>
+          <div class="flex justify-between">
+            <span class="text-secondary"><%= t(".installments_row", count: bill.installment_count) %></span>
+            <span class="font-medium text-primary tabular-nums privacy-sensitive">
+              <%= format_money(Money.new(bill.installment_total, card.account.currency)) %>
+            </span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-secondary"><%= t(".spot_row", count: bill.spot_count) %></span>
+            <span class="font-medium text-primary tabular-nums privacy-sensitive">
+              <%= format_money(Money.new(bill.spot_total, card.account.currency)) %>
+            </span>
+          </div>
+          <div class="flex justify-between border-t border-primary pt-2 font-medium text-primary">
+            <span><%= t(".total_row") %></span>
+            <span class="tabular-nums privacy-sensitive"><%= format_money(Money.new(bill.total, card.account.currency)) %></span>
+          </div>
+        </div>
+      </div>
+
+      <% if bill.items.any? %>
+        <%= render DS::Table.new(rows: bill.items, inset: true, label: t(".table_label")) do |table| %>
+          <% table.with_column(t(".col_date")) { |item| l(item.date, format: :short) } %>
+          <% table.with_column(t(".col_name")) { |item| item.name } %>
+          <% table.with_column(t(".col_installment")) do |item| %>
+            <% if item.installment_label.present? %>
+              <%= render DS::Pill.new(label: item.installment_label, tone: :neutral, marker: false, size: :sm, mono: true) %>
+            <% else %>
+              <span class="text-xs text-secondary"><%= t(".spot_badge") %></span>
+            <% end %>
+          <% end %>
+          <% table.with_column(t(".col_category")) { |item| item.category_name || "—" } %>
+          <% table.with_column(t(".col_amount"), numeric: true, class: "privacy-sensitive") { |item| format_money(Money.new(item.amount, card.account.currency)) } %>
+        <% end %>
+      <% else %>
+        <p class="text-sm text-secondary py-4 text-center"><%= t(".empty_items") %></p>
+      <% end %>
+    <% end %>
+  <% end %>
+</div>

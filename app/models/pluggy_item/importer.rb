@@ -45,6 +45,15 @@ class PluggyItem::Importer
         pluggy_account.upsert_pluggy_transactions_snapshot!(transactions)
         result[:transactions] += transactions.size
 
+        if pluggy_account.account_type.to_s.downcase.include?("credit")
+          begin
+            bills = @pluggy_provider.get_credit_card_bills(account_id: acc["id"])
+            pluggy_account.upsert_pluggy_bills_snapshot!(bills)
+          rescue => e
+            Rails.logger.warn("Pluggy bills fetch skipped for account #{acc['id']}: #{e.class} - #{e.message}")
+          end
+        end
+
         result[:imported] << pluggy_account.id
       rescue Provider::Pluggy::AuthenticationError
         # Item-wide, not account-scoped: re-raise so the top-level rescue fires once.

@@ -1,0 +1,111 @@
+<%# locals: (panel:) %>
+
+<% writable_cards = panel.cards.select(&:writable) %>
+
+<div class="space-y-4">
+  <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <%= summary_card title: t(".total_remaining") do %>
+      <span class="privacy-sensitive"><%= format_money(Money.new(panel.installments_remaining_total, panel.currency)) %></span>
+      <span class="mt-2 block text-xs text-secondary"><%= t(".active_count", count: panel.active_installments.size) %></span>
+    <% end %>
+
+    <%= summary_card title: t(".monthly_weight") do %>
+      <span class="privacy-sensitive"><%= format_money(Money.new(panel.installments_monthly_total, panel.currency)) %><%= t(".per_month") %></span>
+      <span class="mt-2 block text-xs text-secondary"><%= t(".monthly_hint") %></span>
+    <% end %>
+
+    <%= summary_card title: t(".relief_title") do %>
+      <span class="text-success privacy-sensitive">-<%= format_money(Money.new(panel.relief_60d_amount, panel.currency)) %><%= t(".per_month") %></span>
+      <span class="mt-2 block text-xs text-secondary"><%= t(".relief_hint", count: panel.ending_soon_count) %></span>
+    <% end %>
+  </div>
+
+  <% if writable_cards.any? %>
+    <%= render DS::Disclosure.new(variant: :card, open: panel.active_installments.empty?) do |disclosure| %>
+      <% disclosure.with_summary_content do %>
+        <span class="text-sm font-medium text-primary"><%= t(".new_title") %></span>
+      <% end %>
+
+      <% default_card = panel.selected_card&.writable ? panel.selected_card : writable_cards.first %>
+      <%= styled_form_with model: CreditCardInstallment.new(first_bill_date: Date.current.beginning_of_month.advance(months: 1), current_installment: 1, total_installments: 2),
+            url: credit_card_installments_path(default_card.account),
+            method: :post,
+            class: "grid grid-cols-1 gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-3" do |f| %>
+        <div>
+          <%= label_tag :credit_card_id, t(".field_card"), class: "block text-xs font-medium text-secondary mb-1" %>
+          <%= select_tag :credit_card_id,
+                options_from_collection_for_select(writable_cards.map(&:account), :id, :name, default_card.id),
+                class: "w-full rounded-lg border border-primary bg-container px-3 py-2 text-sm text-primary" %>
+        </div>
+        <%= f.text_field :name, label: t(".field_name"), required: true %>
+        <%= f.money_field :installment_amount, label: t(".field_amount"), required: true %>
+        <%= f.number_field :total_installments, label: t(".field_total"), min: 2, max: 120, required: true %>
+        <%= f.number_field :current_installment, label: t(".field_current"), min: 1, max: 120, required: true %>
+        <%= f.date_field :first_bill_date, label: t(".field_first_bill"), required: true %>
+        <%= f.collection_select :category_id, Current.family.categories.ordered, :id, :name, { include_blank: "—", label: t(".field_category") } %>
+        <div class="sm:col-span-2 lg:col-span-3 flex justify-end pt-1">
+          <%= render DS::Button.new(text: t(".submit_create"), type: :submit) %>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+
+  <%= render DS::Card.new(class: "space-y-3") do %>
+    <h2 class="text-sm font-medium text-primary"><%= t(".list_title") %></h2>
+
+    <% if panel.active_installments.any? %>
+      <div class="divide-y divide-primary">
+        <% panel.active_installments.each do |plan, card| %>
+          <% paid_count = [ plan.current_installment - 1, 0 ].max %>
+          <% pct = ((paid_count.to_f / plan.total_installments) * 100).round %>
+          <div class="py-3.5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div class="space-y-1.5 min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-medium text-sm text-primary"><%= plan.name %></span>
+                <%= render DS::Pill.new(label: t(".next_label", current: plan.current_installment, total: plan.total_installments), tone: :neutral, marker: false, size: :sm, mono: true) %>
+                <span class="text-xs text-secondary">
+                  <%= card&.name || plan.account.name %>
+                  <%= " · #{plan.category.name}" if plan.category.present? %>
+                </span>
+              </div>
+              <div class="flex flex-wrap items-center gap-3">
+                <div class="h-1.5 w-32 rounded-full bg-surface-inset overflow-hidden">
+                  <div class="h-full rounded-full bg-primary" style="width: <%= pct %>%"></div>
+                </div>
+                <span class="text-xs text-secondary">
+                  <%= t(".remaining_detail", count: plan.remaining_installments, amount: format_money(plan.remaining_amount_money), date: l(plan.first_bill_date, format: :short)) %>
+                </span>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <div class="text-left sm:text-right mr-2">
+                <div class="text-sm font-medium text-primary tabular-nums privacy-sensitive">
+                  <%= format_money(plan.installment_amount_money) %><span class="text-xs font-normal text-secondary"><%= t(".per_month") %></span>
+                </div>
+              </div>
+
+              <% if card&.writable %>
+                <%= button_to t(".advance"),
+                      credit_card_installment_path(plan.account, plan, action_type: "advance"),
+                      method: :patch,
+                      class: "rounded-lg border border-primary bg-container px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-surface-inset cursor-pointer" %>
+                <%= button_to t(".complete"),
+                      credit_card_installment_path(plan.account, plan, action_type: "complete"),
+                      method: :patch,
+                      class: "rounded-lg border border-primary bg-container px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-surface-inset cursor-pointer" %>
+                <%= button_to t(".delete"),
+                      credit_card_installment_path(plan.account, plan),
+                      method: :delete,
+                      data: { turbo_confirm: t(".confirm_delete") },
+                      class: "rounded-lg border border-primary bg-container px-2.5 py-1.5 text-xs font-medium text-destructive hover:bg-surface-inset cursor-pointer" %>
+              <% end %>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    <% else %>
+      <p class="text-sm text-secondary py-6 text-center"><%= t(".list_empty") %></p>
+    <% end %>
+  <% end %>
+</div>

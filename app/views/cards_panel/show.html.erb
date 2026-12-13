@@ -1,0 +1,57 @@
+<% content_for :title, t(".title") %>
+
+<div class="space-y-6">
+  <header class="flex flex-col gap-4 border-b border-primary pb-4">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-medium text-primary"><%= t(".title") %></h1>
+        <p class="text-sm text-secondary mt-0.5"><%= t(".subtitle") %></p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <%= form_with url: cards_panel_path, method: :get, local: true, class: "flex items-center gap-2" do %>
+          <%= hidden_field_tag :tab, @tab %>
+          <%= select_tag :account_id,
+                options_for_select(
+                  [[t(".all_cards", count: @panel.all_cards.size), ""]] + @panel.all_cards.map { |c| [c.name, c.id] },
+                  params[:account_id].to_s
+                ),
+                onchange: "this.form.submit()",
+                class: "rounded-lg border border-primary bg-container px-3 py-2 text-sm text-primary focus:outline-none" %>
+        <% end %>
+
+        <%= button_to reconcile_cards_panel_path(tab: @tab, account_id: params[:account_id]),
+              method: :post,
+              class: "inline-flex items-center gap-1.5 rounded-lg border border-primary bg-container px-3 py-2 text-sm font-medium text-primary hover:bg-surface-inset transition cursor-pointer" do %>
+          <%= icon("refresh-cw", size: :sm) %>
+          <span><%= t(".reconcile_button") %></span>
+        <% end %>
+      </div>
+    </div>
+
+    <% if @panel.all_cards.any? %>
+      <nav class="flex gap-1.5 overflow-x-auto pb-0.5">
+        <% CardsPanelController::VALID_TABS.each do |tab_key| %>
+          <% active = @tab == tab_key %>
+          <%= link_to t(".tabs.#{tab_key}"),
+                cards_panel_path(tab: tab_key, account_id: params[:account_id], card_id: params[:card_id]),
+                class: class_names(
+                  "whitespace-nowrap px-3.5 py-2 rounded-lg text-sm font-medium transition",
+                  active ? "bg-primary text-inverse" : "bg-container text-secondary border border-primary hover:text-primary"
+                ) %>
+        <% end %>
+      </nav>
+    <% end %>
+  </header>
+
+  <% if @panel.all_cards.empty? %>
+    <%= render DS::Card.new do %>
+      <div class="py-8 text-center space-y-2">
+        <p class="text-base font-medium text-primary"><%= t(".empty_title") %></p>
+        <p class="text-sm text-secondary"><%= t(".empty_body") %></p>
+      </div>
+    <% end %>
+  <% else %>
+    <%= render "cards_panel/#{@tab}", panel: @panel %>
+  <% end %>
+</div>

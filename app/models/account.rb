@@ -31,6 +31,8 @@ class Account < ApplicationRecord
   has_many :holding_lot_disposals
   has_many :balances, dependent: :destroy
   has_many :recurring_transactions, dependent: :destroy
+  has_many :credit_card_installments, dependent: :destroy
+  has_many :credit_card_bills, dependent: :destroy
   has_many :goal_accounts, dependent: :destroy
   has_many :goals, through: :goal_accounts
   has_many :goal_pledges, dependent: :destroy
@@ -997,6 +999,17 @@ class Account < ApplicationRecord
 
   def owned_by?(user)
     user.present? && owner_id == user.id
+  end
+
+  def writable_by?(user)
+    return false if user.nil?
+
+    owned_by?(user) ||
+      if account_shares.loaded?
+        account_shares.any? { |s| s.user_id == user.id && s.permission == "read_write" }
+      else
+        account_shares.exists?(user_id: user.id, permission: "read_write")
+      end
   end
 
   def shared_with?(user)

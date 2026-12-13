@@ -61,10 +61,25 @@ class PluggyAccount::Processor
         currency: pluggy_account.currency || account.currency
       )
       account.save!
+      sync_credit_card_terms!
       # Anchor the current-balance valuation so reverse sync reconciles
       # correctly. The item's syncer schedules the account sync once the
       # transactions are in, so this one does not.
       account.set_current_balance(balance, schedule_sync: false)
+    end
+
+    def sync_credit_card_terms!
+      return unless account.credit_card?
+
+      credit_data = (pluggy_account.raw_payload || {}).with_indifferent_access[:creditData]
+      return unless credit_data.is_a?(Hash)
+
+      attrs = {}
+      avail = parse_decimal(credit_data[:availableCreditLimit])
+      min_pay = parse_decimal(credit_data[:minimumPayment])
+      attrs[:available_credit] = avail if avail
+      attrs[:minimum_payment] = min_pay if min_pay
+      account.credit_card.update!(attrs) if attrs.any?
     end
 
     # Imports the snapshot the importer read. Only when every row of it is

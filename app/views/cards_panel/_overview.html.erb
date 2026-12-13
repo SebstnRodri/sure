@@ -1,0 +1,167 @@
+<%# locals: (panel:) %>
+
+<% status_tones = { "paid" => :success, "closed" => :warning, "open" => :info, "future" => :neutral } %>
+<% tone_bar_classes = { indigo: "bg-primary", violet: "bg-info", amber: "bg-warning", green: "bg-success", fuchsia: "bg-secondary" } %>
+
+<div class="space-y-6">
+  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <%= summary_card title: t(".next_bills_title") do %>
+      <span class="privacy-sensitive"><%= format_money(Money.new(panel.next_due_total, panel.currency)) %></span>
+      <span class="mt-2 block text-xs text-secondary">
+        <%= t(".next_bills_meta", count: panel.cards.size, closed: panel.closed_count, open: panel.open_count) %>
+      </span>
+    <% end %>
+
+    <%= summary_card title: t(".committed_title") do %>
+      <span class="privacy-sensitive"><%= format_money(Money.new(panel.total_committed, panel.currency)) %></span>
+      <span class="mt-2 block text-xs text-secondary">
+        <% if panel.global_limit_pct %>
+          <%= t(".committed_meta", pct: panel.global_limit_pct, limit: format_money(Money.new(panel.total_limit, panel.currency))) %>
+        <% else %>
+          <%= t(".committed_no_limit") %>
+        <% end %>
+      </span>
+    <% end %>
+
+    <%= summary_card title: t(".available_title") do %>
+      <span class="text-success privacy-sensitive"><%= format_money(Money.new(panel.total_available, panel.currency)) %></span>
+      <% if panel.global_limit_pct %>
+        <div class="mt-2 h-1.5 w-full rounded-full bg-surface-inset overflow-hidden">
+          <div class="h-full rounded-full bg-primary" style="width: <%= panel.global_limit_pct %>%"></div>
+        </div>
+      <% end %>
+    <% end %>
+
+    <%= summary_card title: t(".paid_month_title") do %>
+      <span class="privacy-sensitive"><%= format_money(Money.new(panel.paid_this_month_total, panel.currency)) %></span>
+      <span class="mt-2 block text-xs text-success">
+        <%= t(".paid_month_meta", count: panel.paid_this_month_count) %>
+      </span>
+    <% end %>
+  </div>
+
+  <%= render DS::Card.new(class: "space-y-4") do %>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-sm font-medium text-primary"><%= t(".projection_title") %></h2>
+        <p class="text-xs text-secondary"><%= t(".projection_subtitle") %></p>
+      </div>
+      <div class="flex flex-wrap items-center gap-3 text-xs text-secondary">
+        <% panel.cards.each do |card| %>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="h-2.5 w-2.5 rounded-sm <%= tone_bar_classes[card.tone] %>"></span>
+            <span><%= card.name %></span>
+          </span>
+        <% end %>
+      </div>
+    </div>
+
+    <div class="space-y-3">
+      <% panel.monthly_projection.each do |month| %>
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-medium text-primary capitalize"><%= month.label %></span>
+            <span class="font-medium text-primary tabular-nums privacy-sensitive">
+              <%= format_money(Money.new(month.total, panel.currency)) %>
+            </span>
+          </div>
+          <div class="h-2.5 w-full rounded-full bg-surface-inset overflow-hidden flex">
+            <% month.segments.each do |seg| %>
+              <div class="h-full <%= tone_bar_classes[seg.card.tone] %> border-r border-container last:border-0"
+                   style="width: <%= seg.pct_of_max %>%"
+                   title="<%= "#{seg.card.name}: #{format_money(Money.new(seg.amount, panel.currency))}" %>"></div>
+            <% end %>
+          </div>
+          <% if month.segments.any? %>
+            <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-secondary">
+              <% month.segments.each do |seg| %>
+                <span>
+                  <%= seg.card.name %>:
+                  <strong class="font-medium text-primary tabular-nums privacy-sensitive">
+                    <%= format_money(Money.new(seg.amount, panel.currency)) %>
+                  </strong>
+                </span>
+              <% end %>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+
+  <div class="space-y-3">
+    <div class="flex items-center justify-between">
+      <h2 class="text-sm font-medium text-primary">
+        <%= t(".cards_title") %>
+        <span class="text-xs font-normal text-secondary">(<%= t(".cards_hint") %>)</span>
+      </h2>
+    </div>
+
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <% panel.cards.each do |card| %>
+        <% bill = card.current_bill %>
+        <%= link_to cards_panel_path(tab: "bills", card_id: card.id, bill_key: bill&.key, account_id: params[:account_id]),
+              class: "block rounded-xl bg-container shadow-border-xs p-5 space-y-3 hover:border-primary transition" do %>
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="h-8 w-1.5 rounded-full shrink-0 <%= tone_bar_classes[card.tone] %>"></span>
+              <div class="min-w-0">
+                <div class="font-medium text-sm text-primary truncate"><%= card.name %></div>
+                <div class="text-xs text-secondary">
+                  <%= card.brand %>
+                  <%= " · #{card.last4}" if card.last4.present? %>
+                  · <%= card.source == :pluggy ? "Pluggy" : "Manual" %>
+                </div>
+              </div>
+            </div>
+            <% if bill %>
+              <%= render DS::Pill.new(label: t("cards_panel.statuses.#{bill.status}"), tone: status_tones[bill.status], marker: false, size: :sm) %>
+            <% end %>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <div>
+              <div class="text-xs text-secondary"><%= t(".bill_label", month: bill&.label || "—") %></div>
+              <div class="text-lg font-medium text-primary tabular-nums privacy-sensitive">
+                <%= format_money(Money.new(bill&.total || 0, card.account.currency)) %>
+              </div>
+              <% if card.close_day && card.due_day %>
+                <div class="text-xs text-secondary"><%= t(".close_due", close: card.close_day, due: card.due_day) %></div>
+              <% end %>
+            </div>
+
+            <div>
+              <div class="text-xs text-secondary"><%= t(".total_committed_card") %></div>
+              <div class="text-lg font-medium text-primary tabular-nums privacy-sensitive">
+                <%= format_money(Money.new(card.limit_used, card.account.currency)) %>
+              </div>
+              <% if card.limit_available %>
+                <div class="text-xs text-success tabular-nums privacy-sensitive">
+                  <%= t(".available_short", amount: format_money(Money.new(card.limit_available, card.account.currency))) %>
+                </div>
+              <% end %>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <% if card.limit_pct %>
+              <div class="h-1.5 w-full rounded-full bg-surface-inset overflow-hidden">
+                <div class="h-full rounded-full <%= tone_bar_classes[card.tone] %>" style="width: <%= card.limit_pct %>%"></div>
+              </div>
+            <% end %>
+            <div class="flex flex-wrap justify-between gap-2 text-xs text-secondary">
+              <span><%= card.limit_pct ? t(".limit_pct_used", pct: card.limit_pct) : "" %></span>
+              <span>
+                <% if card.last_paid_bill %>
+                  <%= t(".last_paid", amount: format_money(Money.new(card.last_paid_bill.paid_amount, card.account.currency)), date: l(card.last_paid_bill.due_date, format: :short)) %>
+                <% else %>
+                  <%= t(".awaiting_payment") %>
+                <% end %>
+              </span>
+            </div>
+          </div>
+        <% end %>
+      <% end %>
+    </div>
+  </div>
+</div>

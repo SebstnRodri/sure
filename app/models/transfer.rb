@@ -27,6 +27,7 @@ class Transfer < ApplicationRecord
   # A principal-only loan replays a linked payment as principal and an unlinked
   # one as a full instalment, so its balance changes when the link goes.
   after_destroy_commit :sync_principal_only_loan_legs_later
+  after_commit :reconcile_credit_card_records, on: %i[create update destroy]
 
   # Raised by with_edit_lock when the transfer was deleted before its row lock
   # was taken, as when Auto Match displaces a pending guess.
@@ -382,5 +383,15 @@ class Transfer < ApplicationRecord
       date_diff = (inflow_transaction.entry.date - outflow_transaction.entry.date).abs
       max_days = status == "confirmed" ? 30 : 4
       errors.add(:base, :within_days, count: max_days) if date_diff > max_days
+    end
+
+    def reconcile_credit_card_records
+      account = to_account
+      return unless account&.credit_card? && Account.exists?(account.id)
+
+      CreditCardBill.refresh_payment_statuses!(account)
+      CreditCardInstallment.reconcile_pluggy!(account)
+    rescue => e
+      Rails.logger.error "Transfer - Error reconciling credit card records for account #{account&.id}: #{e.class}: #{e.message}"
     end
 end

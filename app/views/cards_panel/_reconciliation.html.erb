@@ -1,0 +1,52 @@
+<%# locals: (panel:) %>
+
+<% status_tones = { "paid" => :success, "closed" => :warning, "open" => :info, "future" => :neutral } %>
+
+<%= render DS::Card.new(class: "space-y-4") do %>
+  <div>
+    <h2 class="text-sm font-medium text-primary"><%= t(".title") %></h2>
+    <p class="text-xs text-secondary mt-0.5"><%= t(".subtitle") %></p>
+  </div>
+
+  <% if panel.reconciliations.any? %>
+    <div class="space-y-3">
+      <% panel.reconciliations.each do |row| %>
+        <div class="rounded-xl border border-primary bg-surface-inset p-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-medium text-sm text-primary capitalize"><%= t(".bill_title", card: row.card.name, month: row.bill.label) %></span>
+              <%= render DS::Pill.new(label: t("cards_panel.statuses.#{row.status}"), tone: status_tones[row.status], marker: false, size: :sm) %>
+            </div>
+            <div class="text-xs text-secondary">
+              <%= t(".due_and_total", date: l(row.bill.due_date, format: :short), amount: format_money(Money.new(row.bill.total, row.card.account.currency))) %>
+              <% if row.installments_settled.positive? %>
+                · <span class="text-success"><%= t(".settled_count", count: row.installments_settled) %></span>
+              <% end %>
+            </div>
+            <div class="text-xs text-secondary">
+              <% if row.source_account_name.present? %>
+                <%= t(".source_matched", account: row.source_account_name, desc: row.source_description, date: l(row.source_date, format: :short)) %>
+              <% else %>
+                <%= t(".source_unmatched") %>
+              <% end %>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <% if row.transfer&.pending? && row.card.writable %>
+              <%= button_to t(".confirm_button"),
+                    confirm_transfer_cards_panel_path(transfer_id: row.transfer.id, account_id: params[:account_id]),
+                    method: :post,
+                    class: "rounded-lg bg-primary px-3.5 py-2 text-xs font-medium text-inverse hover:opacity-90 cursor-pointer" %>
+            <% elsif row.transfer&.confirmed? %>
+              <%= render DS::Pill.new(label: t(".confirmed_badge"), tone: :success, marker: false, size: :sm) %>
+            <% end %>
+            <%= render DS::Link.new(text: t(".open_account"), href: account_path(row.card.account), variant: :secondary) %>
+          </div>
+        </div>
+      <% end %>
+    </div>
+  <% else %>
+    <p class="text-sm text-secondary py-6 text-center"><%= t(".empty") %></p>
+  <% end %>
+<% end %>
