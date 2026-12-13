@@ -624,6 +624,32 @@ class CreditCardTest < ActiveSupport::TestCase
     assert foreign.persisted?
   end
 
+  test "excludes future Pluggy installment charges from closed statement balance" do
+    card = statement_card(close_day: 6, due_day: 13)
+    account = card.account
+    as_of = Date.new(2026, 12, 13)
+
+    # Simulate reverse-synced card balance that includes future 2027 installments
+    # (R$ 3493.03) on top of the closed Dec 6 bill (R$ 2312.08 = total 5805.11).
+    balance_update(account, Date.new(2026, 12, 6), BigDecimal("5805.11"))
+    charge(account, Date.new(2026, 12, 13), BigDecimal("-2312.08"))
+    account.entries.create!(
+      name: "NATURA PAY*NaturaS03/05",
+      date: Date.new(2027, 1, 4),
+      amount: BigDecimal("3493.03"),
+      currency: account.currency,
+      source: "pluggy",
+      entryable: Transaction.new
+    )
+
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+
+    assert_equal BigDecimal("2312.08"), summary.balance.amount
+    assert_equal BigDecimal("0"), summary.remaining.amount
+    assert_equal :paid, summary.status
+    assert_equal BigDecimal("0"), summary.accrued.amount
+  end
+
   private
     def statement_card(close_day:, due_day:, minimum_payment: 100, currency: "USD")
       card = CreditCard.create!(
