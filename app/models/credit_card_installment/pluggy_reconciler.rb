@@ -240,6 +240,8 @@ class CreditCardInstallment::PluggyReconciler
           match = remaining_existing.find { |p| p.external_reference == plan_attrs[:external_reference] } ||
                   remaining_existing.find { |p| p.source_entry_id.present? && entry_ids.include?(p.source_entry_id) }
 
+          inferred_category_id = plan_attrs[:source_entry]&.transaction&.category_id
+
           attrs = {
             name: plan_attrs[:name],
             installment_amount: plan_attrs[:installment_amount],
@@ -254,9 +256,11 @@ class CreditCardInstallment::PluggyReconciler
 
           if match
             remaining_existing.delete(match)
+            attrs[:category_id] = inferred_category_id if match.category_id.blank? && inferred_category_id.present?
             match.update!(attrs)
             persisted << match
           else
+            attrs[:category_id] = inferred_category_id if inferred_category_id.present?
             persisted << @account.credit_card_installments.create!(attrs)
           end
         end

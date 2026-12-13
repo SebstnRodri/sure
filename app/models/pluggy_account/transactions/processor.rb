@@ -57,11 +57,19 @@ class PluggyAccount::Transactions::Processor
       end
     end
 
-    if account.present? && credit_card? && imported_count.positive?
+    if account.present?
       begin
-        CreditCardInstallment.reconcile_pluggy!(account)
+        PluggyAccount::Transactions::CategoryMatcher.backfill_account!(account)
       rescue => e
-        Rails.logger.error "PluggyAccount::Transactions::Processor - Error reconciling installments for account #{account.id}: #{e.class}: #{e.message}"
+        Rails.logger.error "PluggyAccount::Transactions::Processor - Error backfilling categories for account #{account.id}: #{e.class}: #{e.message}"
+      end
+
+      if credit_card? && imported_count.positive?
+        begin
+          CreditCardInstallment.reconcile_pluggy!(account)
+        rescue => e
+          Rails.logger.error "PluggyAccount::Transactions::Processor - Error reconciling installments for account #{account.id}: #{e.class}: #{e.message}"
+        end
       end
     end
 
@@ -136,7 +144,7 @@ class PluggyAccount::Transactions::Processor
         date: date,
         name: name[0..254], # Limit to 255 chars
         source: "pluggy",
-        category_id: category_matcher.match(data[:category]),
+        category_id: category_matcher.match(data[:category], amount: amount),
         extra: extra,
         # The snapshot is all of Pluggy's metadata, so a field it no longer
         # sends (say, fx_from) is dropped instead of kept from an older sync.
