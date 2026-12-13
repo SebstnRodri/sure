@@ -187,13 +187,17 @@ class CreditCard < ApplicationRecord
       window_known = all_in_currency?(window_scope, currency)
 
       closed = closed_known ? balance_record_on_or_before(last_close, closed_scope) : nil
-      future_pluggy = future_pluggy_installments_amount(scoped, as_of: as_of)
-      if closed && future_pluggy.positive?
-        closed = Money.new([ closed.amount - future_pluggy, BigDecimal(0) ].max, currency)
+      next_close = next_statement_close_date(as_of: as_of)
+      future_pluggy_all = future_pluggy_installments_amount(scoped, after: as_of)
+      future_pluggy_open_cycle = next_close ? future_pluggy_installments_amount(scoped, after: as_of, up_to: next_close) : BigDecimal(0)
+      future_pluggy_beyond_cycle = future_pluggy_all - future_pluggy_open_cycle
+
+      if closed && future_pluggy_all.positive?
+        closed = Money.new([ closed.amount - future_pluggy_all, BigDecimal(0) ].max, currency)
       end
 
       transactions = window_scope.where(entryable_type: "Transaction")
-      charges = window_known ? BigDecimal(transactions.where("amount > 0").sum(:amount).to_s) : nil
+      charges = window_known ? BigDecimal(transactions.where("amount > 0").sum(:amount).to_s) + future_pluggy_open_cycle : nil
       credits = window_known ? BigDecimal(transactions.where("amount < 0").sum(:amount).to_s) : nil
 
       # Without a known closed bill there is nothing to measure an update
@@ -205,8 +209,8 @@ class CreditCard < ApplicationRecord
           adjustments = BigDecimal(0)
         else
           current = balance_record_on_or_before(as_of, scoped.where(date: ..as_of))
-          if current && future_pluggy.positive?
-            current = Money.new([ current.amount - future_pluggy, BigDecimal(0) ].max, currency)
+          if current && future_pluggy_beyond_cycle.positive?
+            current = Money.new([ current.amount - future_pluggy_beyond_cycle, BigDecimal(0) ].max, currency)
           end
           adjustments = current && (current.amount - closed.amount - charges - credits)
         end
@@ -241,16 +245,16 @@ class CreditCard < ApplicationRecord
     end
 
     # Brazilian issuers synced via Pluggy include future installment charges in the
-    # card's reported debt balance. Subtract them from closed/current statement
-    # balances so a fully paid statement is not treated as partially paid revolving debt.
-    def future_pluggy_installments_amount(scoped, as_of:)
-      BigDecimal(
-        scoped
-          .where(entryable_type: "Transaction", source: "pluggy", currency: account.currency)
-          .where("amount > 0 AND date > ?", as_of)
-          .sum(:amount)
-          .to_s
-      )
+    # card's reported debt balance. Charges dated within the current open cycle
+    # (after `as_of` up to `next_close`) belong to the next statement; charges
+    # beyond `next_close` belong to later statements and are excluded from both
+    # the closed bill and the current open cycle.
+    def future_pluggy_installments_amount(scoped, after:, up_to: nil)
+      rel = scoped
+        .where(entryable_type: "Transaction", source: "pluggy", currency: account.currency)
+        .where("amount > 0 AND date > ?", after)
+      rel = rel.where("date <= ?", up_to) if up_to.present?
+      BigDecimal(rel.sum(:amount).to_s)
     end
 
     # Payments made after the close settle the closed bill first, up to its
