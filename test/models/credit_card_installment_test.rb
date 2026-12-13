@@ -122,4 +122,160 @@ class CreditCardInstallmentTest < ActiveSupport::TestCase
     assert_equal "NATURA PAY*NaturaS", p2.name
     assert_equal 3, p2.current_installment
   end
+
+  test "reconcile_pluggy! keeps future installments active and advances when bill is paid" do
+    create_pluggy_card_entry(name: "NATURA PAY*NaturaS01/05", amount: 693.33, date: Date.new(2026, 11, 4), meta: { "installment_number" => 1, "total_installments" => 5, "bill_post_date" => "2026-11-04" })
+    create_pluggy_card_entry(name: "NATURA PAY*NaturaS02/05", amount: 693.33, date: Date.new(2026, 11, 6), meta: { "installment_number" => 2, "total_installments" => 5, "bill_post_date" => "2026-11-06" })
+    create_pluggy_card_entry(name: "NATURA PAY*NaturaS03/05", amount: 693.33, date: Date.new(2027, 1, 4), meta: { "installment_number" => 3, "total_installments" => 5, "bill_post_date" => "2026-12-06" })
+    create_pluggy_card_entry(name: "NATURA PAY*NaturaS04/05", amount: 693.33, date: Date.new(2027, 2, 4), meta: { "installment_number" => 4, "total_installments" => 5, "bill_post_date" => "2027-01-06" })
+    create_pluggy_card_entry(name: "NATURA PAY*NaturaS05/05", amount: 693.33, date: Date.new(2027, 3, 4), meta: { "installment_number" => 5, "total_installments" => 5, "bill_post_date" => "2027-02-06" })
+    create_pluggy_card_entry(name: "NATURA PAY*NaturaS04/04", amount: 369.02, date: Date.new(2027, 1, 4), meta: { "installment_number" => 4, "total_installments" => 4, "bill_post_date" => "2026-12-06" })
+    create_pluggy_card_entry(name: "Pagamento recebido", amount: -2312.08, date: Date.new(2026, 12, 13))
+
+    CreditCardInstallment.reconcile_pluggy!(@account, as_of: Date.new(2026, 12, 13))
+
+    plan_5 = @account.credit_card_installments.find_by!(total_installments: 5)
+    assert plan_5.active?
+    assert_equal 3, plan_5.current_installment
+    assert_equal Date.new(2027, 1, 4), plan_5.first_bill_date
+    assert_equal 3, plan_5.remaining_installments
+    assert_equal BigDecimal("2079.99"), plan_5.remaining_amount
+
+    plan_4 = @account.credit_card_installments.find_by!(total_installments: 4)
+    assert plan_4.active?
+    assert_equal 4, plan_4.current_installment
+
+    create_pluggy_card_entry(name: "Pagamento recebido", amount: -1584.36, date: Date.new(2027, 1, 13))
+    CreditCardInstallment.reconcile_pluggy!(@account, as_of: Date.new(2027, 1, 13))
+
+    assert_equal 4, plan_5.reload.current_installment
+    assert_equal Date.new(2027, 2, 4), plan_5.first_bill_date
+    assert plan_4.reload.completed?
+  end
+
+  test "reconcile_pluggy! merges truncated future labels and cent rounding" do
+    create_pluggy_card_entry(name: "MERCADOLIVRE*MERCADOLIVRE", amount: 33.56, date: Date.new(2026, 9, 2), meta: { "installment_number" => 1, "total_installments" => 15, "bill_post_date" => "2026-09-02" })
+    create_pluggy_card_entry(name: "MERCADOLIVRE*MERCADOLIVRE", amount: 33.46, date: Date.new(2026, 12, 2), meta: { "installment_number" => 4, "total_installments" => 15, "bill_post_date" => "2026-12-02" })
+    create_pluggy_card_entry(name: "MERCADOLIVRE*MERC", amount: 33.46, date: Date.new(2026, 12, 28), meta: { "installment_number" => 5, "total_installments" => 15 })
+    create_pluggy_card_entry(name: "MERCADOLIVRE*MERC", amount: 33.46, date: Date.new(2027, 10, 28), meta: { "installment_number" => 15, "total_installments" => 15 })
+    create_pluggy_card_entry(name: "Pagamento recebido", amount: -450.95, date: Date.new(2026, 12, 8))
+
+    CreditCardInstallment.reconcile_pluggy!(@account, as_of: Date.new(2026, 12, 13))
+
+    plans = @account.credit_card_installments.where("external_reference LIKE 'pluggy:%'")
+    assert_equal 1, plans.count
+    plan = plans.first
+    assert plan.active?
+    assert_equal "MERCADOLIVRE*MERCADOLIVRE", plan.name
+    assert_equal 5, plan.current_installment
+    assert_equal 11, plan.remaining_installments
+    assert_equal BigDecimal("368.06"), plan.remaining_amount
+  end
+
+  test "reconcile_pluggy! uses bill_post_date when later than purchase date" do
+    create_pluggy_card_entry(name: "MERCADOLIVRE*MRM", amount: 58.15, date: Date.new(2026, 11, 9), meta: { "installment_number" => 1, "total_installments" => 18, "bill_post_date" => "2026-12-02" })
+    create_pluggy_card_entry(name: "MERCADOLIVRE*MRM", amount: 58.05, date: Date.new(2026, 12, 28), meta: { "installment_number" => 2, "total_installments" => 18 })
+    create_pluggy_card_entry(name: "Pagamento recebido", amount: -250.74, date: Date.new(2026, 11, 10))
+
+    CreditCardInstallment.reconcile_pluggy!(@account, as_of: Date.new(2026, 11, 15))
+    plan = @account.credit_card_installments.first
+    assert_equal 1, plan.current_installment
+    assert_equal Date.new(2026, 12, 2), plan.first_bill_date
+
+    create_pluggy_card_entry(name: "Pagamento recebido", amount: -450.95, date: Date.new(2026, 12, 8))
+    CreditCardInstallment.reconcile_pluggy!(@account, as_of: Date.new(2026, 12, 13))
+    assert_equal 2, plan.reload.current_installment
+    assert_equal Date.new(2026, 12, 28), plan.first_bill_date
+  end
+
+  test "reconcile_pluggy! ignores refund credits as bill payments" do
+    create_pluggy_card_entry(name: "NATURA PAY*NaturaS01/04", amount: 522.02, date: Date.new(2026, 12, 1), meta: { "installment_number" => 1, "total_installments" => 4, "bill_post_date" => "2026-12-01" })
+    create_pluggy_card_entry(name: "CREDITO PROV CONTESTACAO", amount: -7.00, date: Date.new(2026, 12, 10))
+
+    CreditCardInstallment.reconcile_pluggy!(@account, as_of: Date.new(2026, 12, 13))
+
+    plan = @account.credit_card_installments.first
+    assert plan.active?
+    assert_equal 1, plan.current_installment
+  end
+
+  test "reconcile_pluggy! preserves manual plans and user edits on reconciled plans" do
+    manual = CreditCardInstallment.create!(
+      account: @account,
+      name: "Manual Purchase",
+      installment_amount: 100,
+      currency: @account.currency,
+      total_installments: 3,
+      current_installment: 1,
+      first_bill_date: Date.new(2027, 1, 10)
+    )
+    e1 = create_pluggy_card_entry(name: "LOJA TESTE 01/03", amount: 150.00, date: Date.new(2026, 12, 1))
+    category = @account.family.categories.first
+    existing = CreditCardInstallment.create!(
+      account: @account,
+      name: "LOJA TESTE",
+      installment_amount: 150.00,
+      currency: @account.currency,
+      total_installments: 3,
+      current_installment: 1,
+      first_bill_date: Date.new(2026, 12, 1),
+      external_reference: "pluggy:legacy",
+      source_entry: e1,
+      category: category,
+      notes: "Minha nota"
+    )
+
+    CreditCardInstallment.reconcile_pluggy!(@account, as_of: Date.new(2026, 12, 13))
+
+    assert CreditCardInstallment.exists?(manual.id)
+    existing.reload
+    assert_equal category.id, existing.category_id
+    assert_equal "Minha nota", existing.notes
+  end
+
+  test "confirming a cc_payment transfer reconciles credit card installments" do
+    create_pluggy_card_entry(name: "LOJA VIA TRANSFER 01/02", amount: 200.00, date: Date.current - 5.days, meta: { "installment_number" => 1, "total_installments" => 2 })
+    create_pluggy_card_entry(name: "LOJA VIA TRANSFER 02/02", amount: 200.00, date: Date.current + 25.days, meta: { "installment_number" => 2, "total_installments" => 2 })
+
+    CreditCardInstallment.reconcile_pluggy!(@account, as_of: Date.current - 6.days)
+    plan = @account.credit_card_installments.find_by!("external_reference LIKE 'pluggy:%'")
+    assert_equal 1, plan.current_installment
+
+    outflow_entry = accounts(:depository).entries.create!(
+      name: "Pagamento Fatura",
+      date: Date.current,
+      amount: 200.00,
+      currency: @account.currency,
+      entryable: Transaction.new
+    )
+    inflow_entry = @account.entries.create!(
+      name: "Credit Card Credit",
+      date: Date.current,
+      amount: -200.00,
+      currency: @account.currency,
+      entryable: Transaction.new
+    )
+    transfer = Transfer.create!(
+      inflow_transaction: inflow_entry.transaction,
+      outflow_transaction: outflow_entry.transaction,
+      status: "pending"
+    )
+    transfer.confirm!
+
+    assert_equal 2, plan.reload.current_installment
+    assert plan.active?
+  end
+
+  private
+    def create_pluggy_card_entry(name:, amount:, date:, meta: nil)
+      extra = meta ? { "pluggy" => meta } : {}
+      @account.entries.create!(
+        name: name,
+        amount: amount,
+        currency: @account.currency,
+        date: date,
+        source: "pluggy",
+        entryable: Transaction.new(extra: extra)
+      )
+    end
 end

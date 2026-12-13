@@ -126,6 +126,10 @@ class CreditCardInstallment < ApplicationRecord
     { current: parsed_current, total: parsed_total, bill_post_date: parse_bill_date(meta[:billPostDate]) }
   end
 
+  def self.reconcile_pluggy!(account, as_of: Date.current)
+    PluggyReconciler.new(account, as_of: as_of).reconcile!
+  end
+
   # Creates or advances an installment plan when Pluggy syncs a parcelled credit card charge.
   def self.upsert_from_pluggy!(account:, entry:, name:, amount:, date:, pluggy_metadata: nil)
     return nil unless account&.credit_card? && amount.to_d.positive?

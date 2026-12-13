@@ -57,6 +57,14 @@ class PluggyAccount::Transactions::Processor
       end
     end
 
+    if account.present? && credit_card? && imported_count.positive?
+      begin
+        CreditCardInstallment.reconcile_pluggy!(account)
+      rescue => e
+        Rails.logger.error "PluggyAccount::Transactions::Processor - Error reconciling installments for account #{account.id}: #{e.class}: #{e.message}"
+      end
+    end
+
     result = {
       success: failed_count == 0,
       total: total_count,
@@ -134,17 +142,6 @@ class PluggyAccount::Transactions::Processor
         # sends (say, fx_from) is dropped instead of kept from an older sync.
         replace_extra_namespaces: [ "pluggy" ]
       )
-
-      if entry.present? && credit_card? && amount.positive?
-        CreditCardInstallment.upsert_from_pluggy!(
-          account: account,
-          entry: entry,
-          name: name,
-          amount: amount,
-          date: date,
-          pluggy_metadata: data[:creditCardMetadata]
-        )
-      end
 
       entry
     end
