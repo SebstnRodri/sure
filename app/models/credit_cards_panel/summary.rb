@@ -103,6 +103,7 @@ class CreditCardsPanel::Summary
 
       current_bill = bills.find { |b| b.status == "closed" } ||
                      bills.find { |b| b.status == "open" } ||
+                     bills.find { |b| b.status == "future" } ||
                      bills.last
       last_paid_bill = bills.select { |b| b.status == "paid" }.max_by(&:due_date)
 
@@ -276,12 +277,14 @@ class CreditCardsPanel::Summary
         close_d = close_day ? infer_close_date_for_due(due_d, close_day: close_day, due_day: due_day) : nil
         total = month_entries.sum { |e| e.amount.to_d }
 
+        status = due_d <= @as_of.advance(days: 45) ? "open" : "future"
+
         views << build_bill_view(
           key: month_key,
           label: I18n.l(due_d, format: "%b/%Y"),
           close_date: close_d,
           due_date: due_d,
-          status: "future",
+          status: status,
           total: total,
           paid_amount: BigDecimal(0),
           paid_via: nil,

@@ -42,7 +42,7 @@ class CreditCards::InstallmentsController < ApplicationController
 
   private
     def set_account
-      @account = Current.user.accessible_accounts.find(params[:credit_card_id] || params[:account_id])
+      @account = Current.user.accessible_accounts.find(params[:account_id].presence || params[:credit_card_id])
       unless @account.credit_card? && @account.writable_by?(Current.user)
         redirect_to cards_panel_path(tab: "installments"), alert: t("cards_panel.errors.read_only")
       end

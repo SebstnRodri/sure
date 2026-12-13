@@ -32,8 +32,8 @@
             method: :post,
             class: "grid grid-cols-1 gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-3" do |f| %>
         <div>
-          <%= label_tag :credit_card_id, t(".field_card"), class: "block text-xs font-medium text-secondary mb-1" %>
-          <%= select_tag :credit_card_id,
+          <%= label_tag :account_id, t(".field_card"), class: "block text-xs font-medium text-secondary mb-1" %>
+          <%= select_tag :account_id,
                 options_from_collection_for_select(writable_cards.map(&:account), :id, :name, default_card.id),
                 class: "w-full rounded-lg border border-primary bg-container px-3 py-2 text-sm text-primary" %>
         </div>
@@ -42,7 +42,7 @@
         <%= f.number_field :total_installments, label: t(".field_total"), min: 2, max: 120, required: true %>
         <%= f.number_field :current_installment, label: t(".field_current"), min: 1, max: 120, required: true %>
         <%= f.date_field :first_bill_date, label: t(".field_first_bill"), required: true %>
-        <%= f.collection_select :category_id, Current.family.categories.ordered, :id, :name, { include_blank: "—", label: t(".field_category") } %>
+        <%= f.collection_select :category_id, Current.family.categories.order(:name), :id, :name, { include_blank: "—", label: t(".field_category") } %>
         <div class="sm:col-span-2 lg:col-span-3 flex justify-end pt-1">
           <%= render DS::Button.new(text: t(".submit_create"), type: :submit) %>
         </div>
