@@ -50,7 +50,7 @@ class CreditCardsPanel::Summary
     def build!
       accounts = @user.accessible_accounts.visible
         .where(accountable_type: "CreditCard")
-        .includes(:credit_card, :credit_card_bills, :credit_card_installments, account_providers: :provider)
+        .includes(:accountable, :credit_card_bills, :credit_card_installments, account_providers: :provider)
         .order(:name)
         .to_a
 
