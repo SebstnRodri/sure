@@ -9,6 +9,7 @@ class CreditCards::InstallmentsController < ApplicationController
     @installment.currency = @account.currency
 
     if @installment.save
+      materialize_manual_card_balance!
       redirect_back fallback_location: cards_panel_path(tab: "installments"), notice: t(".created")
     else
       redirect_back fallback_location: cards_panel_path(tab: "installments"), alert: @installment.errors.full_messages.to_sentence
@@ -19,15 +20,19 @@ class CreditCards::InstallmentsController < ApplicationController
     case params[:action_type]
     when "advance"
       @installment.advance!
+      materialize_manual_card_balance!
       redirect_back fallback_location: cards_panel_path(tab: "installments"), notice: t(".advanced")
     when "complete"
       @installment.update!(status: "completed")
+      materialize_manual_card_balance!
       redirect_back fallback_location: cards_panel_path(tab: "installments"), notice: t(".completed")
     when "cancel"
       @installment.update!(status: "cancelled")
+      materialize_manual_card_balance!
       redirect_back fallback_location: cards_panel_path(tab: "installments"), notice: t(".cancelled")
     else
       if @installment.update(installment_params)
+        materialize_manual_card_balance!
         redirect_back fallback_location: cards_panel_path(tab: "installments"), notice: t(".updated")
       else
         redirect_back fallback_location: cards_panel_path(tab: "installments"), alert: @installment.errors.full_messages.to_sentence
@@ -37,6 +42,7 @@ class CreditCards::InstallmentsController < ApplicationController
 
   def destroy
     @installment.destroy!
+    materialize_manual_card_balance!
     redirect_back fallback_location: cards_panel_path(tab: "installments"), notice: t(".deleted")
   end
 
@@ -62,5 +68,11 @@ class CreditCards::InstallmentsController < ApplicationController
         :category_id,
         :notes
       )
+    end
+
+    def materialize_manual_card_balance!
+      return unless @installment.manual_ledger_eligible?
+
+      Balance::Materializer.new(@account, strategy: :forward).materialize_balances
     end
 end

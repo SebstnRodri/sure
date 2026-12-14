@@ -266,6 +266,107 @@ class CreditCardInstallmentTest < ActiveSupport::TestCase
     assert plan.active?
   end
 
+  test "manual installment syncs entries to statement closing dates and updates balance without double counting" do
+    today = Date.new(2026, 12, 14)
+    @account.accountable.update!(statement_close_day: 20, due_day: 25)
+    @account.entries.destroy_all
+
+    source = @account.entries.create!(
+      name: "655 PARC.1/5",
+      amount: 100.99,
+      currency: @account.currency,
+      date: Date.new(2026, 11, 9),
+      entryable: Transaction.new
+    )
+    @account.entries.create!(
+      name: "Pagamento Fatura - Pix",
+      amount: -100.99,
+      currency: @account.currency,
+      date: Date.new(2026, 12, 3),
+      entryable: Transaction.new
+    )
+
+    travel_to today do
+      plan = CreditCardInstallment.create!(
+        account: @account,
+        name: "655 PARC.",
+        installment_amount: 100.99,
+        currency: @account.currency,
+        total_installments: 5,
+        current_installment: 2,
+        first_bill_date: Date.new(2026, 12, 25),
+        source_entry: source
+      )
+
+      generated = @account.entries.where(source: "manual_installment").order(:date).to_a
+      assert_equal 4, generated.size
+      assert_equal [ "655 PARC. (2/5)", "655 PARC. (3/5)", "655 PARC. (4/5)", "655 PARC. (5/5)" ], generated.map(&:name)
+      assert_equal [
+        Date.new(2026, 12, 20),
+        Date.new(2027, 1, 20),
+        Date.new(2027, 2, 20),
+        Date.new(2027, 3, 20)
+      ], generated.map(&:date)
+      assert_not generated.any?(&:linked?)
+
+      Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+      @account.reload
+
+      assert_equal BigDecimal("403.96"), @account.balance
+      assert_equal BigDecimal("403.96"), @account.cash_balance
+      assert_equal Money.new(0, @account.currency), @account.scheduled_entries_total_money
+      assert_equal @account.balance_money, @account.projected_balance_money
+
+      # Incremental sync on a subsequent day must not double-count future installments
+      Balance::Materializer.new(@account, strategy: :forward, window_start_date: today).materialize_balances
+      assert_equal BigDecimal("403.96"), @account.reload.balance
+
+      # Advance removes only the advanced future entry; due entries remain if date <= as_of
+      plan.advance!
+      assert_equal 3, @account.entries.where(source: "manual_installment").count
+      Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+      assert_equal BigDecimal("302.97"), @account.reload.balance
+
+      # Completing ("Quitar") removes remaining future entries while preserving past entries
+      generated_past = @account.entries.where(source: "manual_installment").order(:date).first
+      generated_past.update!(date: Date.new(2026, 12, 10))
+      plan.update!(status: "completed")
+      remaining_entries = @account.entries.where(source: "manual_installment").to_a
+      assert_equal [ generated_past.id ], remaining_entries.map(&:id)
+
+      # Destroying removes all generated entries for the plan while keeping source_entry
+      plan.destroy!
+      assert_equal 0, @account.entries.where(source: "manual_installment").count
+      assert Entry.exists?(source.id)
+    end
+  end
+
+  test "does not generate manual installment entries for linked cards" do
+    @account.account_providers.create!(
+      provider_type: "PluggyAccount",
+      provider: PluggyAccount.create!(
+        pluggy_item: PluggyItem.create!(family: @account.family, pluggy_item_id: "item-1", client_id: "cid", client_secret: "csec"),
+        account_id: "ext-1",
+        name: "Linked Card",
+        account_type: "CREDIT",
+        current_balance: 0,
+        currency: "BRL"
+      )
+    )
+
+    CreditCardInstallment.create!(
+      account: @account,
+      name: "Compra Pluggy",
+      installment_amount: 100,
+      currency: @account.currency,
+      total_installments: 3,
+      current_installment: 1,
+      first_bill_date: Date.new(2027, 1, 10)
+    )
+
+    assert_equal 0, @account.entries.where(source: "manual_installment").count
+  end
+
   private
     def create_pluggy_card_entry(name:, amount:, date:, meta: nil)
       extra = meta ? { "pluggy" => meta } : {}

@@ -175,7 +175,7 @@ class CreditCardsPanel::Summary
           matched_transfer: transfer,
           entries: matched_items,
           currency: account.currency,
-          source_label: "Pluggy Bills API"
+          source_label: bill.source == "manual" ? "Manual / PDF" : "Pluggy Bills API"
         )
       end
 

@@ -93,6 +93,12 @@ class Balance::ForwardCalculator < Balance::BaseCalculator
           return opening_starting_balances
         end
 
+        if manual_installment_ledger?
+          Rails.logger.info("Manual credit card installment ledger is recalculated from origination, falling back to full recalculation")
+          @fell_back = true
+          return opening_starting_balances
+        end
+
         prior = prior_balance
 
         if prior && (prior.end_non_cash_balance || 0).zero? && !prior.holdings_valued_at_parity
@@ -157,7 +163,19 @@ class Balance::ForwardCalculator < Balance::BaseCalculator
       # otherwise their flows would materialize a balance dated in the future,
       # and Balance::Materializer#update_account_info would surface that as the
       # account's *current* balance. See Entry#scheduled? and Balance::SyncCache.
-      [ account.entries.excluding_pending.where(date: ..Date.current).maximum(:date), account.holdings.maximum(:date) ].compact.max || Date.current
+      max_past_date = account.entries.excluding_pending.where(date: ..Date.current).maximum(:date)
+      has_future_installments = account.credit_card? && account.manual? &&
+        account.entries.excluding_pending
+          .where(source: CreditCardInstallment::ManualLedgerSync::INSTALLMENT_SOURCE)
+          .where("date > ?", Date.current)
+          .exists?
+
+      [ max_past_date, account.holdings.maximum(:date), (Date.current if has_future_installments) ].compact.max || Date.current
+    end
+
+    def manual_installment_ledger?
+      account.credit_card? && account.manual? &&
+        account.entries.excluding_pending.where(source: CreditCardInstallment::ManualLedgerSync::INSTALLMENT_SOURCE).exists?
     end
 
     # Negative entries amount on an "asset" account means, "account value has increased"

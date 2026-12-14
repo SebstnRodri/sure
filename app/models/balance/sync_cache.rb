@@ -138,10 +138,13 @@ class Balance::SyncCache
           # large amount of ActiveModel::Attribute allocations during sync.
           # to_a materializes independent instances; no AR identity map is active during sync,
           # so callers holding a reference to the same association will never see these mutations.
+          future_installment = e.source == CreditCardInstallment::ManualLedgerSync::INSTALLMENT_SOURCE && e.date > Date.current
+          fx_date = future_installment ? Date.current : e.date
+
           begin
             new_amount = e.amount_money.exchange_to(
               account.currency,
-              date: e.date,
+              date: fx_date,
               custom_rate: custom_rate
             ).amount
           rescue Money::ConversionError => error
@@ -155,6 +158,7 @@ class Balance::SyncCache
 
           e.amount = new_amount
           e.currency = account.currency
+          e.date = Date.current if future_installment
           e
         end
 
@@ -171,8 +175,32 @@ class Balance::SyncCache
     end
 
     def entries_scope
-      scope = account.entries.excluding_pending.excluding_split_parents.where(date: ..Date.current).includes(:entryable).order(:date)
-      @start_date ? scope.where(date: @start_date..) : scope
+      base = account.entries.excluding_pending.excluding_split_parents.includes(:entryable).order(:date)
+
+      if include_future_manual_installments?
+        scope = base.where(
+          "entries.date <= ? OR entries.source = ?",
+          Date.current,
+          CreditCardInstallment::ManualLedgerSync::INSTALLMENT_SOURCE
+        )
+        if @start_date
+          scope.where(
+            "entries.date >= ? OR (entries.source = ? AND entries.date > ?)",
+            @start_date,
+            CreditCardInstallment::ManualLedgerSync::INSTALLMENT_SOURCE,
+            Date.current
+          )
+        else
+          scope
+        end
+      else
+        scope = base.where(date: ..Date.current)
+        @start_date ? scope.where(date: @start_date..) : scope
+      end
+    end
+
+    def include_future_manual_installments?
+      account.credit_card? && account.manual? && (@start_date.nil? || @start_date <= Date.current)
     end
 
     def report_missing_rates(message:, counts:, missing_rate_pairs:)

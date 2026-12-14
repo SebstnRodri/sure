@@ -30,6 +30,28 @@ class CreditCardInstallment < ApplicationRecord
 
   scope :ordered, -> { order(first_bill_date: :asc, created_at: :desc) }
 
+  after_commit :sync_manual_ledger!, on: %i[create update]
+  before_destroy :destroy_manual_ledger_entries!
+  after_destroy_commit :sync_account_after_manual_ledger_destroy
+
+  def manual_ledger_eligible?
+    CreditCardInstallment::ManualLedgerSync.new(self).eligible?
+  end
+
+  def sync_manual_ledger!(as_of: Date.current)
+    CreditCardInstallment::ManualLedgerSync.new(self, as_of: as_of).sync!
+  end
+
+  def self.sync_manual_ledgers!(account, as_of: Date.current)
+    return 0 unless account&.credit_card? && account.manual?
+
+    synced = 0
+    account.credit_card_installments.ordered.each do |plan|
+      synced += 1 if plan.sync_manual_ledger!(as_of: as_of)
+    end
+    synced
+  end
+
   # Number of installments still remaining from `current_installment` through `total_installments`.
   def remaining_installments
     return 0 unless active?
@@ -204,5 +226,20 @@ class CreditCardInstallment < ApplicationRecord
       return if category.family_id == account.family_id
 
       errors.add(:category, :invalid)
+    end
+
+    def destroy_manual_ledger_entries!
+      sync = CreditCardInstallment::ManualLedgerSync.new(self)
+      if sync.destroy_entries!
+        @destroyed_manual_ledger_window = [ Date.current, sync.destroyed_earliest_date ].compact.min
+      end
+    end
+
+    def sync_account_after_manual_ledger_destroy
+      return unless @destroyed_manual_ledger_window
+
+      window_start = @destroyed_manual_ledger_window
+      @destroyed_manual_ledger_window = nil
+      account&.sync_later(window_start_date: window_start)
     end
 end

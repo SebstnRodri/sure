@@ -1060,10 +1060,11 @@ class Account < ApplicationRecord
       @scheduled_entry_flows ||= if balance_type == :non_cash && accountable_type != "Loan"
         []
       else
-        entries.excluding_pending.excluding_split_parents
+        scope = entries.excluding_pending.excluding_split_parents
           .where(entryable_type: [ "Transaction", "Trade" ])
           .where("entries.date > ?", Date.current)
-          .includes(:entryable)
+        scope = scope.where.not(source: CreditCardInstallment::ManualLedgerSync::INSTALLMENT_SOURCE) if credit_card? && manual?
+        scope.includes(:entryable)
           .filter_map { |entry| (amount = convert_scheduled_entry_amount(entry)) && [ entry.date, amount ] }
       end
     end
