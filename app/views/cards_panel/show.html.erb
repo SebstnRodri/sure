@@ -9,14 +9,14 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <%= form_with url: cards_panel_path, method: :get, local: true, class: "flex items-center gap-2" do %>
+        <%= form_with url: cards_panel_path, method: :get, local: true, data: { controller: "auto-submit-form" }, class: "flex items-center gap-2" do %>
           <%= hidden_field_tag :tab, @tab %>
           <%= select_tag :account_id,
                 options_for_select(
                   [[t(".all_cards", count: @panel.all_cards.size), ""]] + @panel.all_cards.map { |c| [c.name, c.id] },
                   params[:account_id].to_s
                 ),
-                onchange: "this.form.submit()",
+                data: { auto_submit_form_target: "auto" },
                 class: "rounded-lg border border-primary bg-container px-3 py-2 text-sm text-primary focus:outline-none" %>
         <% end %>
 
