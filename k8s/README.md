@@ -1,6 +1,6 @@
-# Sure no Kubernetes (`node2`)
+# Sure no Kubernetes (`node1`)
 
-Manifestos Kustomize enxutos para rodar o [Sure](https://github.com/we-promise/sure) no namespace `sure` (fixado no `node2`), reutilizando o PostgreSQL (`pgvector/pgvector:pg17`) e o Redis (`redis:7-alpine`, DB `2`) do namespace `messaging-dev`.
+Manifestos Kustomize enxutos para rodar o [Sure](https://github.com/we-promise/sure) no namespace `sure` (fixado no `node1`), com PostgreSQL dedicado (`pgvector/pgvector:pg17`) e Redis dedicado (`redis:7-alpine`).
 
 ## Aplicar / Atualizar no cluster
 

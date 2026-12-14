@@ -25,7 +25,7 @@ spec:
         app.kubernetes.io/component: web
     spec:
       nodeSelector:
-        kubernetes.io/hostname: node2
+        kubernetes.io/hostname: node1
       imagePullSecrets:
         - name: ghcr-registry-key
       securityContext:
@@ -86,8 +86,8 @@ spec:
               cpu: 100m
               memory: 256Mi
             limits:
-              cpu: 1000m
-              memory: 768Mi
+              cpu: 1500m
+              memory: 1Gi
       volumes:
         - name: app-storage
           persistentVolumeClaim:

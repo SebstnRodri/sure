@@ -6,6 +6,8 @@ resources:
   - namespace.yaml
   - configmap.yaml
   - pvc.yaml
+  - postgres.yaml
+  - redis.yaml
   - web-deployment.yaml
   - worker-deployment.yaml
   - service.yaml
