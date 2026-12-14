@@ -16,3 +16,6 @@ data:
   REDIS_URL: "redis://redis-chatwoot.messaging-dev.svc.cluster.local:6379/2"
   RAILS_MAX_THREADS: "3"
   WEB_CONCURRENCY: "0"
+  VECTOR_STORE_PROVIDER: "pgvector"
+  EMBEDDING_MODEL: "gemini-embedding-001"
+  EMBEDDING_DIMENSIONS: "3072"
